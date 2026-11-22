@@ -7,6 +7,7 @@ from wispernext.application import (
     TextProcessingService,
     processing_mode,
 )
+from wispernext.application.text_processing import TextValidationFailure
 from wispernext.infrastructure.config import LanguageCode
 from wispernext.infrastructure.secrets import SecretValue
 
@@ -355,3 +356,31 @@ def test_unsafe_formatting_is_not_retried() -> None:
     assert result.used_fallback
     assert result.attempts == 1
     assert len(factory.transport.calls) == 1
+
+
+def test_translation_rejection_reports_a_category_without_source_or_response_text() -> None:
+    processor, _ = service(ProviderTextResult("I will arrive at 11:30.", "en"))
+    result = processor.process(
+        "Я приїду: 10:30.",
+        model="model",
+        input_language=LanguageCode.UKRAINIAN,
+        output_language=LanguageCode.ENGLISH,
+        safe_formatting=True,
+    )
+    assert result.used_fallback
+    assert result.validation_failure is TextValidationFailure.LITERALS
+    assert result.attempts == 2
+
+
+def test_valid_english_translation_remains_deliverable() -> None:
+    processor, _ = service(ProviderTextResult("I will arrive at 10:30.", "en"))
+    result = processor.process(
+        "Я приїду: 10:30.",
+        model="model",
+        input_language=LanguageCode.UKRAINIAN,
+        output_language=LanguageCode.ENGLISH,
+        safe_formatting=True,
+    )
+    assert not result.used_fallback
+    assert result.text == "I will arrive at 10:30."
+    assert result.validation_failure is None

@@ -12,6 +12,7 @@ from wispernext.application import (
     TranscriptionResult,
 )
 from wispernext.application.delivery import AutoPasteResult, AutoPasteStatus
+from wispernext.application.text_processing import TextValidationFailure
 from wispernext.audio.devices import (
     ConnectionKind,
     DeviceResolution,
@@ -325,6 +326,43 @@ def test_processing_failure_delivers_raw_transcript_and_surfaces_fallback() -> N
 
     assert clipboard.texts == ["recognized"]
     assert notices == ["notice.processing_fallback"]
+
+
+def test_failed_translation_keeps_original_in_clipboard_without_pasting_wrong_language() -> None:
+    notices: list[str] = []
+    paste = FakeAutoPaste()
+    journal = FakeDiagnosticJournal()
+    processor = FakeTextProcessing(
+        TextProcessingResult(
+            "recognized",
+            False,
+            True,
+            TextProcessingFailureCode.UNSAFE_RESPONSE,
+            validation_failure=TextValidationFailure.LITERALS,
+        )
+    )
+    controller, machine, _audio, _transcription, clipboard, *_ = build_controller(
+        scheduler=ImmediateScheduler(),
+        settings=Settings(
+            input_language=LanguageCode.UKRAINIAN,
+            output_language=LanguageCode.ENGLISH,
+            auto_paste=True,
+        ),
+        text_processing=processor,
+        auto_paste=paste,
+        notices=notices,
+        diagnostic_journal=journal,
+    )
+    controller.start()
+    controller.toggle_recording()
+    controller.toggle_recording()
+
+    assert clipboard.texts == ["recognized"]
+    assert paste.call_count == 0
+    assert notices == ["notice.translation_fallback"]
+    assert machine.snapshot().state is ApplicationState.IDLE
+    assert journal.events[-1].outcome.value == "fallback"
+    assert journal.events[0].validation_failure == "literals"
 
 
 def test_processing_and_completion_share_one_private_diagnostic_operation_id() -> None:

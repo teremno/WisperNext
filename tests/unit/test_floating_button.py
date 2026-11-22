@@ -21,17 +21,27 @@ class FakeNativeWindow:
         self.visible = visible
         self.topmost = topmost
         self.apply_count = 0
+        self.minimized = False
+        self.obscured = False
 
     def apply_required_state(self, _window_handle: int) -> None:
         self.apply_count += 1
         self.visible = True
         self.topmost = True
+        self.minimized = False
+        self.obscured = False
 
     def is_topmost(self, _window_handle: int) -> bool:
         return self.topmost
 
     def is_visible(self, _window_handle: int) -> bool:
         return self.visible
+
+    def is_minimized(self, _window_handle: int) -> bool:
+        return self.minimized
+
+    def is_obscured(self, _window_handle: int) -> bool:
+        return self.obscured
 
 
 def application() -> QApplication:
@@ -177,3 +187,53 @@ def test_manual_recovery_reshows_the_button_even_when_state_looks_valid() -> Non
     assert result.reason is ButtonRecoveryReason.MANUAL
     assert result.succeeded
     assert native_window.apply_count > initial_apply_count
+
+
+def test_visible_topmost_button_is_recovered_when_another_window_covers_it() -> None:
+    app = application()
+    native = FakeNativeWindow()
+    button = FloatingMicrophoneButton(
+        toggle_callback=lambda: None, position_callback=lambda x, y: None, native_window=native
+    )
+    button.place(None, None)
+    button.show()
+    app.processEvents()
+    native.obscured = True
+
+    result = button.recover_visibility()
+
+    assert result is not None and result.succeeded
+    assert result.reason is ButtonRecoveryReason.OBSCURED
+    assert not native.obscured
+    button.close()
+
+
+def test_native_minimization_is_recovered_even_without_a_qt_state_change() -> None:
+    app = application()
+    native = FakeNativeWindow()
+    button = FloatingMicrophoneButton(
+        toggle_callback=lambda: None, position_callback=lambda x, y: None, native_window=native
+    )
+    button.place(None, None)
+    button.show()
+    app.processEvents()
+    native.minimized = True
+
+    result = button.recover_visibility()
+
+    assert result is not None and result.succeeded
+    assert result.reason is ButtonRecoveryReason.MINIMIZED
+    assert not native.minimized
+    button.close()
+
+
+def test_translation_warning_persists_until_a_new_recording() -> None:
+    application()
+    button = FloatingMicrophoneButton(
+        toggle_callback=lambda: None, position_callback=lambda x, y: None
+    )
+    button.show_notice("Translation failed; original in clipboard.", persistent=True)
+    button.render_snapshot(StateSnapshot(ApplicationState.IDLE, 1, None))
+    assert "original in clipboard" in button.toolTip()
+    button.render_snapshot(StateSnapshot(ApplicationState.OPENING_AUDIO, 2, None))
+    assert "original in clipboard" not in button.toolTip()

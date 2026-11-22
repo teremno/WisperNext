@@ -49,6 +49,7 @@ class ButtonRecoveryReason(StrEnum):
     OFF_SCREEN = "off_screen"
     NOT_TOPMOST = "not_topmost"
     NATIVE_STATE_ERROR = "native_state_error"
+    OBSCURED = "obscured"
 
 
 @dataclass(frozen=True, slots=True)
@@ -107,6 +108,7 @@ class FloatingMicrophoneButton(QWidget):
         self._native_window = native_window or WindowsFloatingWindowAdapter()
         self._native_state_valid = True
         self._visual_state = ButtonVisualState.OPENING
+        self._persistent_notice: str | None = None
         self._press_global: QPointF | None = None
         self._window_origin = QPoint()
         self._dragged = False
@@ -137,12 +139,20 @@ class FloatingMicrophoneButton(QWidget):
         self.move(x, y)
 
     def render_snapshot(self, snapshot: StateSnapshot) -> None:
+        if snapshot.state is ApplicationState.OPENING_AUDIO:
+            self._persistent_notice = None
         self._visual_state = visual_state(snapshot.state)
+        if snapshot.state is ApplicationState.IDLE and self._persistent_notice:
+            self._visual_state = ButtonVisualState.ERROR
         self.setEnabled(self._visual_state is not ButtonVisualState.DISABLED)
         self._update_accessibility()
         self.update()
 
-    def show_notice(self, message: str) -> None:
+    def show_notice(self, message: str, *, persistent: bool = False) -> None:
+        if persistent:
+            self._persistent_notice = message
+            self._visual_state = ButtonVisualState.ERROR
+            self.update()
         self.setToolTip(message)
         self.setAccessibleDescription(message)
 
@@ -161,6 +171,10 @@ class FloatingMicrophoneButton(QWidget):
         trigger: ButtonRecoveryReason | None = None,
     ) -> ButtonRecoveryResult | None:
         """Repair hidden, stranded, or demoted native state without taking focus."""
+        if self._visual_state is ButtonVisualState.DISABLED:
+            return None
+        if trigger is None and QApplication.activePopupWidget() is not None:
+            return None
         reasons = self._recovery_reasons()
         if trigger is None and not reasons:
             return None
@@ -170,10 +184,10 @@ class FloatingMicrophoneButton(QWidget):
             self.place(self.x(), self.y())
         if trigger is ButtonRecoveryReason.MANUAL and self.isVisible():
             self.hide()
-        if self.isMinimized():
-            self.showNormal()
-        else:
-            self.show()
+        # Qt showNormal() can activate a minimized window despite our no-focus flags.
+        # Restore it through User32 before asking Qt to show or raise the control.
+        self._native_state_valid = self._apply_native_state()
+        self.show()
         self.raise_()
         self._native_state_valid = self._apply_native_state()
         succeeded = not self._recovery_reasons()
@@ -229,7 +243,9 @@ class FloatingMicrophoneButton(QWidget):
         _draw_state_icon(painter, self._visual_state)
 
     def _update_accessibility(self) -> None:
-        label = tr(self._interface_language, _STATE_KEYS[self._visual_state])
+        label = self._persistent_notice or tr(
+            self._interface_language, _STATE_KEYS[self._visual_state]
+        )
         self.setAccessibleDescription(label)
         self.setToolTip(label)
 
@@ -247,12 +263,19 @@ class FloatingMicrophoneButton(QWidget):
             reasons.append(ButtonRecoveryReason.OFF_SCREEN)
         try:
             if (
+                self._native_window.is_minimized(window_handle)
+                and ButtonRecoveryReason.MINIMIZED not in reasons
+            ):
+                reasons.append(ButtonRecoveryReason.MINIMIZED)
+            if (
                 not self._native_window.is_visible(window_handle)
                 and ButtonRecoveryReason.HIDDEN not in reasons
             ):
                 reasons.append(ButtonRecoveryReason.HIDDEN)
             if not self._native_window.is_topmost(window_handle):
                 reasons.append(ButtonRecoveryReason.NOT_TOPMOST)
+            if not reasons and self._native_window.is_obscured(window_handle):
+                reasons.append(ButtonRecoveryReason.OBSCURED)
         except OSError:
             reasons.append(ButtonRecoveryReason.NATIVE_STATE_ERROR)
         if not self._native_state_valid and ButtonRecoveryReason.NATIVE_STATE_ERROR not in reasons:

@@ -50,7 +50,7 @@ _ENGLISH: Final[dict[str, str]] = {
     "settings.auto_paste": "Automatically paste recognized text",
     "settings.max_recording": "Maximum recording:",
     "settings.seconds_suffix": " s",
-    "settings.launch_button": "Show floating button after launch",
+    "settings.launch_button": "Keep the floating microphone button visible",
     "settings.status_accessible": "Settings status",
     "settings.loading": "Loading microphone list…",
     "settings.refreshing": "Refreshing microphone list…",
@@ -74,6 +74,10 @@ _ENGLISH: Final[dict[str, str]] = {
     "notice.settings_save_failed": "Could not save settings.",
     "notice.button_position_failed": "Could not save the button position.",
     "notice.processing_fallback": "Formatting or translation failed. The original text was used.",
+    "notice.translation_fallback": (
+        "Translation failed validation or the service is unavailable. Nothing was pasted. "
+        "The original is in the clipboard; record again to retry."
+    ),
     "notice.hotkey_unavailable": "The global hotkey is in use. The microphone button still works.",
     "notice.diagnostics_unavailable": (
         "Dictation works, but the private diagnostic journal is unavailable."
@@ -124,7 +128,7 @@ _UKRAINIAN: Final[dict[str, str]] = {
     "settings.auto_paste": "Автоматично вставляти розпізнаний текст",
     "settings.max_recording": "Максимальний запис:",
     "settings.seconds_suffix": " с",
-    "settings.launch_button": "Показувати плаваючу кнопку після запуску",
+    "settings.launch_button": "Тримати плаваючу кнопку мікрофона видимою",
     "settings.status_accessible": "Стан налаштувань",
     "settings.loading": "Завантаження списку мікрофонів…",
     "settings.refreshing": "Оновлення списку мікрофонів…",
@@ -149,6 +153,10 @@ _UKRAINIAN: Final[dict[str, str]] = {
     "notice.button_position_failed": "Не вдалося зберегти позицію кнопки.",
     "notice.processing_fallback": (
         "Форматування або переклад не вдалися. Використано початковий текст."
+    ),
+    "notice.translation_fallback": (
+        "Переклад не пройшов перевірку або сервіс недоступний. Текст не вставлено. "
+        "Оригінал у буфері обміну; повторіть запис для нової спроби."
     ),
     "notice.hotkey_unavailable": "Глобальна клавіша зайнята. Кнопка мікрофона працює.",
     "notice.diagnostics_unavailable": (
@@ -198,7 +206,7 @@ _RUSSIAN: Final[dict[str, str]] = {
     "settings.auto_paste": "Автоматически вставлять распознанный текст",
     "settings.max_recording": "Максимальная запись:",
     "settings.seconds_suffix": " с",
-    "settings.launch_button": "Показывать плавающую кнопку после запуска",
+    "settings.launch_button": "Держать плавающую кнопку микрофона видимой",
     "settings.status_accessible": "Состояние настроек",
     "settings.loading": "Загрузка списка микрофонов…",
     "settings.refreshing": "Обновление списка микрофонов…",
@@ -223,6 +231,10 @@ _RUSSIAN: Final[dict[str, str]] = {
     "notice.button_position_failed": "Не удалось сохранить положение кнопки.",
     "notice.processing_fallback": (
         "Форматирование или перевод не удались. Использован исходный текст."
+    ),
+    "notice.translation_fallback": (
+        "Перевод не прошёл проверку или сервис недоступен. Текст не вставлен. "
+        "Оригинал в буфере обмена; повторите запись для новой попытки."
     ),
     "notice.hotkey_unavailable": "Глобальная клавиша занята. Кнопка микрофона работает.",
     "notice.diagnostics_unavailable": (

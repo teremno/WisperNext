@@ -41,6 +41,8 @@ is `F8`; you can change it in Settings. The microphone button also starts and st
 
 Formatting is designed to keep your wording and tone. If optional processing fails
 validation, WisperNext keeps the original transcript.
+If translation fails, the original stays in the clipboard, automatic paste is skipped,
+and a warning is shown. The floating button keeps the warning until the next recording.
 When optional formatting or translation runs, it is also instructed not to add
 stock AI, marketing, or bureaucratic phrasing. This does not rewrite expressions
 you actually spoke or guarantee that every recognition error will be corrected.

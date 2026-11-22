@@ -46,6 +46,7 @@ class RotatingDiagnosticJournal:
             "failure": event.failure,
             "attempts": event.attempts,
             "reason": event.reason.value if event.reason is not None else None,
+            "validation_failure": event.validation_failure,
         }
         encoded = (json.dumps(payload, ensure_ascii=True, separators=(",", ":")) + "\n").encode(
             "utf-8"

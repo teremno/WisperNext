@@ -104,6 +104,7 @@ def run_desktop_application(
     dispatcher = UiDispatcher()
     controller_holder: list[DictationController] = []
     settings_callback_holder: list[Callable[[], None]] = []
+    notice_callback_holder: list[Callable[[str], None]] = []
     button = FloatingMicrophoneButton(
         toggle_callback=lambda: controller_holder[0].toggle_recording(),
         position_callback=lambda x, y: controller_holder[0].save_button_position(x, y),
@@ -122,7 +123,7 @@ def run_desktop_application(
         settings_store=services.settings_store,
         initial_settings=settings,
         state_listener=lambda snapshot: _render_state(app, button, snapshot),
-        notice_listener=lambda key: button.show_notice(tr(active_language[0], key)),
+        notice_listener=lambda key: notice_callback_holder[0](key),
         ui_dispatcher=dispatcher.dispatch,
         diagnostic_journal=services.diagnostic_journal,
     )
@@ -138,6 +139,7 @@ def run_desktop_application(
         ButtonRecoveryReason.OFF_SCREEN: DiagnosticReason.BUTTON_OFF_SCREEN,
         ButtonRecoveryReason.NOT_TOPMOST: DiagnosticReason.BUTTON_NOT_TOPMOST,
         ButtonRecoveryReason.NATIVE_STATE_ERROR: DiagnosticReason.BUTTON_NATIVE_STATE_ERROR,
+        ButtonRecoveryReason.OBSCURED: DiagnosticReason.BUTTON_OBSCURED,
     }
 
     def recover_button(trigger: ButtonRecoveryReason | None = None) -> None:
@@ -182,9 +184,11 @@ def run_desktop_application(
             )
             button.set_interface_language(active_language[0])
             tray.set_interface_language(active_language[0])
+            button_recovery_enabled[0] = updated.launch_floating_button
             if updated.launch_floating_button:
-                button_recovery_enabled[0] = True
                 recover_button(ButtonRecoveryReason.MANUAL)
+            else:
+                button.hide()
             dialog.saved(updated)
 
         dialog = SettingsDialog(
@@ -216,6 +220,13 @@ def run_desktop_application(
         interface_language=active_language[0],
     )
 
+    def show_notice(key: str) -> None:
+        message = tr(active_language[0], key)
+        button.show_notice(message, persistent=key == "notice.translation_fallback")
+        tray.show_warning(message)
+
+    notice_callback_holder.append(show_notice)
+
     hotkey = WindowsGlobalHotkey()
     event_filter = HotkeyEventFilter(controller.toggle_recording)
     app.installNativeEventFilter(event_filter)
@@ -236,7 +247,7 @@ def run_desktop_application(
     recording_timer.start()
 
     recovery_timer = QTimer(app)
-    recovery_timer.setInterval(3000)
+    recovery_timer.setInterval(1000)
     recovery_timer.timeout.connect(recover_button)
     recovery_timer.start()
 
@@ -260,6 +271,9 @@ def run_desktop_application(
         QTimer.singleShot(exit_after_ms, app.quit)
 
     def cleanup() -> None:
+        button_recovery_enabled[0] = False
+        recovery_timer.stop()
+        recording_timer.stop()
         hotkey.close()
         with suppress(AudioSessionError):
             services.audio_session.stop()

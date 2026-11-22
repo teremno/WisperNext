@@ -34,6 +34,18 @@ class TextProcessingFailureCode(StrEnum):
     UNEXPECTED = "unexpected"
 
 
+class TextValidationFailure(StrEnum):
+    """Bounded rejection categories; never include the source or provider text."""
+
+    LANGUAGE = "language"
+    WRAPPER = "wrapper"
+    LITERALS = "literals"
+    UNCHANGED = "unchanged"
+    SOURCE_CHARACTERS = "source_characters"
+    LENGTH = "length"
+    WORDING = "wording"
+
+
 class TextProcessingProviderError(RuntimeError):
     """Privacy-safe provider error with no transcript or credential content."""
 
@@ -72,6 +84,7 @@ class TextProcessingResult:
     used_fallback: bool
     failure: TextProcessingFailureCode | None = None
     attempts: int = 0
+    validation_failure: TextValidationFailure | None = None
 
 
 def processing_mode(
@@ -164,23 +177,28 @@ class TextProcessingService:
                 return _fallback(transcript, TextProcessingFailureCode.UNEXPECTED, attempts=attempt)
 
             candidate = response.text.strip()
+            validation_failure = None
             if not candidate:
                 failure = TextProcessingFailureCode.EMPTY_RESPONSE
-            elif not _is_safe_result(
-                transcript,
-                candidate,
-                response.language,
-                mode=mode,
-                input_language=input_language,
-                output_language=output_language,
-            ):
+            elif (
+                validation_failure := _validation_failure(
+                    transcript,
+                    candidate,
+                    response.language,
+                    mode=mode,
+                    input_language=input_language,
+                    output_language=output_language,
+                )
+            ) is not None:
                 failure = TextProcessingFailureCode.UNSAFE_RESPONSE
             else:
                 return TextProcessingResult(
                     candidate, candidate != transcript, False, attempts=attempt
                 )
             if attempt == max_attempts or not retry_unsafe:
-                return _fallback(transcript, failure, attempts=attempt)
+                return _fallback(
+                    transcript, failure, attempts=attempt, validation_failure=validation_failure
+                )
         raise AssertionError("Text processing attempt loop must return.")
 
 
@@ -189,11 +207,12 @@ def _fallback(
     failure: TextProcessingFailureCode,
     *,
     attempts: int = 0,
+    validation_failure: TextValidationFailure | None = None,
 ) -> TextProcessingResult:
-    return TextProcessingResult(transcript, False, True, failure, attempts)
+    return TextProcessingResult(transcript, False, True, failure, attempts, validation_failure)
 
 
-def _is_safe_result(
+def _validation_failure(
     source: str,
     candidate: str,
     reported_language: str,
@@ -201,17 +220,17 @@ def _is_safe_result(
     mode: TextProcessingMode,
     input_language: LanguageCode | None,
     output_language: LanguageCode | None,
-) -> bool:
+) -> TextValidationFailure | None:
     supported_codes = {language.value for language in LanguageCode}
     if reported_language not in supported_codes:
-        return False
+        return TextValidationFailure.LANGUAGE
     expected_language = output_language or input_language
     if expected_language is not None and reported_language != expected_language.value:
-        return False
+        return TextValidationFailure.LANGUAGE
     if _has_forbidden_wrapper(candidate) and not _has_forbidden_wrapper(source):
-        return False
+        return TextValidationFailure.WRAPPER
     if not preserves_literals(source, candidate):
-        return False
+        return TextValidationFailure.LITERALS
 
     if (
         mode is TextProcessingMode.TRANSLATE
@@ -220,9 +239,9 @@ def _is_safe_result(
         and input_language is not output_language
     ):
         if _normalized_text(source) == _normalized_text(candidate):
-            return False
+            return TextValidationFailure.UNCHANGED
         if _contains_source_specific_characters(candidate, input_language, output_language):
-            return False
+            return TextValidationFailure.SOURCE_CHARACTERS
 
     source_length = max(len(source.strip()), 1)
     ratio = len(candidate) / source_length
@@ -234,12 +253,12 @@ def _is_safe_result(
             or input_language in cjk_languages
             or output_language in cjk_languages
         ):
-            return 0.15 <= ratio <= 8.0
-        return 0.35 <= ratio <= 3.0
+            return None if 0.15 <= ratio <= 8.0 else TextValidationFailure.LENGTH
+        return None if 0.35 <= ratio <= 3.0 else TextValidationFailure.LENGTH
     if len(candidate) > max(source_length * 1.8, source_length + 16):
-        return False
+        return TextValidationFailure.LENGTH
 
-    return preserves_wording(source, candidate)
+    return None if preserves_wording(source, candidate) else TextValidationFailure.WORDING
 
 
 def _has_forbidden_wrapper(text: str) -> bool:

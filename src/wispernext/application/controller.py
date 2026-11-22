@@ -23,7 +23,11 @@ from wispernext.application.diagnostics import (
     DiagnosticOutcome,
     NullDiagnosticJournal,
 )
-from wispernext.application.text_processing import TextProcessingService, processing_mode
+from wispernext.application.text_processing import (
+    TextProcessingMode,
+    TextProcessingService,
+    processing_mode,
+)
 from wispernext.application.transcription import TranscriptionFailureCode, TranscriptionService
 from wispernext.audio.catalog import MicrophoneCatalogService
 from wispernext.audio.devices import InputDevice, ResolutionStatus
@@ -295,6 +299,9 @@ class DictationController:
                     ),
                     failure=processed.failure.value if processed.failure else None,
                     attempts=processed.attempts,
+                    validation_failure=(
+                        processed.validation_failure.value if processed.validation_failure else None
+                    ),
                 )
 
             if not self._transition(ApplicationState.DELIVERING_TEXT):
@@ -307,22 +314,29 @@ class DictationController:
                 return
 
             # Keep the finished operation's focus and ID until delivery is fully committed.
+            translation_failed = processing_fallback and mode is TextProcessingMode.TRANSLATE
             with self._lock:
                 if not self._transition(ApplicationState.IDLE):
                     return
-                paste_result = self._auto_paste.try_paste(
-                    enabled=settings.auto_paste,
-                    clipboard_delivery=delivery,
-                    recording_context=self._recording_context,
-                    application_state=ApplicationState.IDLE,
-                )
-                if processing_fallback:
+                if translation_failed:
+                    # The clipboard preserves the original, but never insert the wrong language.
+                    self._notice("notice.translation_fallback")
+                else:
+                    paste_result = self._auto_paste.try_paste(
+                        enabled=settings.auto_paste,
+                        clipboard_delivery=delivery,
+                        recording_context=self._recording_context,
+                        application_state=ApplicationState.IDLE,
+                    )
+                    if settings.auto_paste and not paste_result.pasted:
+                        self._notice(_auto_paste_notice(paste_result.status))
+                if processing_fallback and not translation_failed:
                     self._notice("notice.processing_fallback")
-                if settings.auto_paste and not paste_result.pasted:
-                    self._notice(_auto_paste_notice(paste_result.status))
                 self._record_diagnostic(
                     DiagnosticEventName.DICTATION_COMPLETE,
-                    DiagnosticOutcome.SUCCESS,
+                    DiagnosticOutcome.FALLBACK
+                    if processing_fallback
+                    else DiagnosticOutcome.SUCCESS,
                 )
                 self._operation_id = None
         except AudioSessionError:
@@ -369,6 +383,7 @@ class DictationController:
         *,
         failure: str | None = None,
         attempts: int | None = None,
+        validation_failure: str | None = None,
     ) -> None:
         operation_id = self._operation_id or uuid4().hex
         saved = self._diagnostic_journal.record(
@@ -388,6 +403,7 @@ class DictationController:
                 ),
                 failure=failure,
                 attempts=attempts,
+                validation_failure=validation_failure,
             )
         )
         if not saved and not self._journal_warning_sent:

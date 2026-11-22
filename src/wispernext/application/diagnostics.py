@@ -26,6 +26,7 @@ class DiagnosticReason(StrEnum):
     BUTTON_OFF_SCREEN = "button_off_screen"
     BUTTON_NOT_TOPMOST = "button_not_topmost"
     BUTTON_NATIVE_STATE_ERROR = "button_native_state_error"
+    BUTTON_OBSCURED = "button_obscured"
 
 
 @dataclass(frozen=True, slots=True)
@@ -40,6 +41,7 @@ class DiagnosticEvent:
     failure: str | None = None
     attempts: int | None = None
     reason: DiagnosticReason | None = None
+    validation_failure: str | None = None
 
 
 class DiagnosticJournal(Protocol):

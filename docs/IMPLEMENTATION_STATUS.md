@@ -1,5 +1,33 @@
 # Implementation Status
 
+## Translation failure and floating-button recovery — 2026-11-22
+
+- Failed translation now keeps the original in the clipboard without automatically pasting
+  it into the target field. A tray warning and persistent microphone warning explain the
+  failure. Same-language formatting retains its original-text fallback.
+- Completion diagnostics distinguish fallback from success. Validation rejections include
+  a bounded reason category without recording dictated or generated text. Translation
+  prompts explicitly preserve literal number formats and question marks.
+- The one-second button watchdog detects native minimization and center-point occlusion,
+  including a button that still has its topmost flag. Native restoration preserves focus;
+  the old Qt `showNormal()` path could activate the microphone window.
+- Saving button visibility now updates both the window and recovery state. Recovery stops
+  at shutdown and avoids open Qt popup menus.
+- Verification: Python 3.12.14 and 3.13.7 each passed 485 non-hardware tests; one hardware
+  test excluded. Ruff format/lint and mypy passed. Native disposable-window smoke passed
+  eight checks; the desktop composition started and closed cleanly. No live provider,
+  microphone, or user clipboard test was performed.
+- Commands: `.venv/Scripts/python.exe -m ruff format --check .`,
+  `.venv/Scripts/python.exe -m ruff check .`, `.venv/Scripts/python.exe -m mypy src`,
+  `.venv/Scripts/python.exe -m pytest -m "not hardware"`, with tests and mypy also run
+  under `.venv313`; `scripts/run_button_recovery_smoke.py` and
+  `scripts/run_desktop_smoke.py` used the Python 3.12 environment.
+- Remaining limits: historical rejections cannot be attributed to a particular guard;
+  live translation quality, Win+D, sleep/resume, virtual desktops, secure desktop, and
+  exclusive fullscreen remain unverified. Empty-transcription messaging and encoded
+  upload-size policy need separate work. See
+  [the detailed audit](bugs/2026-11-22-translation-and-button.md).
+
 ## Dictation anti-slop integration plan — 2026-10-18
 
 1. Keep Groq as the only provider and use the existing optional text-processing call; add

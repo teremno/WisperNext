@@ -54,6 +54,10 @@ class WisperTrayIcon(QSystemTrayIcon):
         self._settings_action.setText(tr(interface_language, "tray.settings"))
         self._exit_action.setText(tr(interface_language, "tray.exit"))
 
+    def show_warning(self, message: str) -> None:
+        """Expose operational failures outside a hover-only tooltip, without dictated text."""
+        self.showMessage("WisperNext", message, QSystemTrayIcon.MessageIcon.Warning, 10_000)
+
 
 def _tray_icon() -> QIcon:
     pixmap = QPixmap(32, 32)
