@@ -10,6 +10,7 @@ from wispernext.application.text_fidelity import (
     preserves_literals,
     preserves_wording,
 )
+from wispernext.application.text_style import has_unwanted_prose_dashes
 from wispernext.application.transcription import ProviderFailureCode
 from wispernext.infrastructure.config import LanguageCode
 from wispernext.infrastructure.secrets import SecretProvider, SecretValue
@@ -44,6 +45,7 @@ class TextValidationFailure(StrEnum):
     SOURCE_CHARACTERS = "source_characters"
     LENGTH = "length"
     WORDING = "wording"
+    STYLE = "style"
 
 
 class TextProcessingProviderError(RuntimeError):
@@ -156,8 +158,8 @@ class TextProcessingService:
         input_language: LanguageCode | None,
         output_language: LanguageCode | None,
     ) -> TextProcessingResult:
-        # A malformed structured answer is worth one more request in any mode; an unsafe
-        # formatting answer is not, because the model tends to repeat the same edit.
+        # Correct a bounded presentation failure once. Unsafe wording in formatting still
+        # falls back immediately; translation retains its existing two-attempt budget.
         max_attempts = 2
         retry_unsafe = mode is TextProcessingMode.TRANSLATE
         retry_reason: TextValidationFailure | None = None
@@ -198,7 +200,9 @@ class TextProcessingService:
                 return TextProcessingResult(
                     candidate, candidate != transcript, False, attempts=attempt
                 )
-            if attempt == max_attempts or not retry_unsafe:
+            if attempt == max_attempts or (
+                not retry_unsafe and validation_failure is not TextValidationFailure.STYLE
+            ):
                 return _fallback(
                     transcript, failure, attempts=attempt, validation_failure=validation_failure
                 )
@@ -235,6 +239,11 @@ def _validation_failure(
         return TextValidationFailure.WRAPPER
     if not preserves_literals(source, candidate):
         return TextValidationFailure.LITERALS
+    style_failure = (
+        TextValidationFailure.STYLE
+        if has_unwanted_prose_dashes(candidate, LanguageCode(reported_language))
+        else None
+    )
 
     if (
         mode is TextProcessingMode.TRANSLATE
@@ -257,12 +266,12 @@ def _validation_failure(
             or input_language in cjk_languages
             or output_language in cjk_languages
         ):
-            return None if 0.15 <= ratio <= 8.0 else TextValidationFailure.LENGTH
-        return None if 0.35 <= ratio <= 3.0 else TextValidationFailure.LENGTH
+            return style_failure if 0.15 <= ratio <= 8.0 else TextValidationFailure.LENGTH
+        return style_failure if 0.35 <= ratio <= 3.0 else TextValidationFailure.LENGTH
     if len(candidate) > max(source_length * 1.8, source_length + 16):
         return TextValidationFailure.LENGTH
 
-    return None if preserves_wording(source, candidate) else TextValidationFailure.WORDING
+    return style_failure if preserves_wording(source, candidate) else TextValidationFailure.WORDING
 
 
 def _has_forbidden_wrapper(text: str) -> bool:

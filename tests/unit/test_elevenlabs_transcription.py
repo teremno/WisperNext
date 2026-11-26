@@ -2,14 +2,19 @@ import httpx
 import pytest
 
 from wispernext.application.transcription import ProviderFailureCode, TranscriptionProviderError
-from wispernext.elevenlabs.transcription import ElevenLabsTranscriptionTransport
+from wispernext.elevenlabs.transcription import (
+    ElevenLabsTranscriptionTransport,
+    ElevenLabsTranscriptionTransportFactory,
+)
 from wispernext.infrastructure.elevenlabs_credentials import (
     ELEVENLABS_CREDENTIAL_TARGET,
     get_elevenlabs_key,
 )
+from wispernext.infrastructure.secrets import SecretValue
 
 
-def test_scribe_uses_explicit_language_and_verbatim_without_paid_addons() -> None:
+@pytest.mark.parametrize("clean_speech", [False, True])
+def test_scribe_uses_explicit_language_and_cleanup_policy_without_paid_addons(clean_speech) -> None:
     requests: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -19,7 +24,7 @@ def test_scribe_uses_explicit_language_and_verbatim_without_paid_addons() -> Non
     with httpx.Client(
         transport=httpx.MockTransport(handler), timeout=5, headers={"xi-api-key": "test-key"}
     ) as client:
-        result = ElevenLabsTranscriptionTransport(client).transcribe(
+        result = ElevenLabsTranscriptionTransport(client, clean_speech=clean_speech).transcribe(
             b"RIFFtest", model="scribe_v3", language="uk", prompt="not a Scribe prompt"
         )
     assert result == "Привіт, це тест."
@@ -29,9 +34,33 @@ def test_scribe_uses_explicit_language_and_verbatim_without_paid_addons() -> Non
     body = request.content.decode()
     assert 'name="language_code"\r\n\r\nuk' in body
     assert 'name="model_id"\r\n\r\nscribe_v3' in body
-    assert 'name="no_verbatim"\r\n\r\nfalse' in body
+    assert ('name="no_verbatim"\r\n\r\n' + str(clean_speech).lower()) in body
     for excluded in ("not a Scribe prompt", 'name="keyterms"', 'name="transcript_edit"'):
         assert excluded not in body
+
+
+def test_desktop_factory_enables_cleanup_with_one_request_and_no_retries(monkeypatch) -> None:
+    requests = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(200, json={"text": "Це перевірка."})
+
+    def mock_transport(*, retries: int):
+        assert retries == 0
+        return httpx.MockTransport(handler)
+
+    monkeypatch.setattr(httpx, "HTTPTransport", mock_transport)
+    transport = ElevenLabsTranscriptionTransportFactory().create(SecretValue("fake-key"))
+    try:
+        assert (
+            transport.transcribe(b"wav", model="scribe_v3", language="uk", prompt=None)
+            == "Це перевірка."
+        )
+    finally:
+        transport.close()
+    assert len(requests) == 1
+    assert 'name="no_verbatim"\r\n\r\ntrue' in requests[0].content.decode()
 
 
 @pytest.mark.parametrize(

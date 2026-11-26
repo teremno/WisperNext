@@ -103,7 +103,11 @@ def main() -> int:
     ):
         providers = (
             ("groq", "whisper-large-v3", GroqTranscriptionTransport(groq_client)),
-            ("elevenlabs", "scribe_v3", ElevenLabsTranscriptionTransport(eleven_client)),
+            (
+                "elevenlabs",
+                "scribe_v3",
+                ElevenLabsTranscriptionTransport(eleven_client, clean_speech=False),
+            ),
         )
         for case in cases:
             audio = case.audio_path.read_bytes()

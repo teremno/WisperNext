@@ -137,6 +137,10 @@ def _messages(
             TextValidationFailure.SOURCE_CHARACTERS: "Use the target language throughout.",
             TextValidationFailure.LENGTH: "Translate everything without omission or padding.",
             TextValidationFailure.WORDING: "Preserve the speaker's wording and meaning.",
+            TextValidationFailure.STYLE: (
+                "Use plain personal English with periods or commas, not sentence em dashes or "
+                "en dashes. Preserve exact quotations, identifiers, URLs and numeric ranges."
+            ),
         }
         system += (
             f" A previous attempt failed validation ({retry_reason.value}). "

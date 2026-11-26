@@ -1,5 +1,30 @@
 # Implementation Status
 
+## Speech hesitation cleanup and plain personal messages — 2026-11-26
+
+- Enabled `no_verbatim=true` in the desktop Scribe transport factory, keeping the
+  comparison CLI explicitly false. No key/permission change, extra provider, paid
+  transcript editing add-on, or new dependency is involved.
+- Reconciled Groq instructions: remove non-semantic false starts, use a single word
+  for the prolonged Ukrainian first-person pronoun, retain uncertainty/negation/emphasis,
+  and use everyday personal phrasing for translations. Sentence punctuation follows
+  grammar rather than recording pauses.
+- Formatting validation allows bounded Ukrainian pronoun/restart cleanup, preserves
+  exact quotes/code, and retains the earlier spelling, content and polarity protections.
+  English em/en sentence dashes trigger a typed style failure with protected spans;
+  one corrective retry is allowed within the existing two-attempt total budget.
+- Four owner-authorized live synthetic Groq requests, with SDK retries disabled,
+  passed validation: Ukrainian hesitation/restart cleanup, Ukrainian emphasis/negation/
+  uncertainty preservation, and English/German personal translation. Observed request
+  times were 0.453–0.709 seconds. No personal messages, recordings or clipboard text
+  were used; synthetic output artifacts remain local outside Git.
+- Checks: Ruff format/lint, mypy, import smoke and 558 non-hardware tests passed on
+  Python 3.12 and 3.13; one hardware test excluded per interpreter.
+- Limits: the new Scribe flag has request-contract coverage and official API support,
+  but its effect on actual prolonged Ukrainian speech was not measured in a live audio
+  request for this change. Model instructions and punctuation checks do not guarantee
+  universal style quality or full translation equivalence. Restart the app to load it.
+
 ## Current microphones and private publication boundary — 2026-11-26
 
 - Root cause: raw PortAudio inputs included duplicate MME/DirectSound representations

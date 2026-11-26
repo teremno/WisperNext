@@ -38,6 +38,24 @@ negation, uncertainty, repetition, and personal phrasing.
 
 ## Consequences
 
+### 2026-11-26: bounded speech cleanup and personal style
+
+The owner authorized removal of non-semantic hesitations/restarts and plain personal
+translations. Desktop Scribe now requests `no_verbatim=true`; the isolated comparison
+tool explicitly retains false. No new provider, model, dependency, or editor stage.
+
+Formatting permits repeated-letter Ukrainian first-person pronoun normalization and
+deletion of adjacent duplicate restart words from a small eligibility list. It still
+rejects lost negations, meaningful emphasis, uncertainty, exact quotes/code, unrelated
+words or broad rewriting. The model decides whether a repeat is accidental; the
+eligibility list does not automatically delete text. Ambiguous repetition may remain.
+
+English prose is checked for sentence em/en dashes outside protected quotes, code,
+links, addresses and numeric ranges. A style failure may retry once within the existing
+two-attempt budget, including in formatting; other unsafe formatting still falls back.
+Style rules request everyday vocabulary and natural personal correspondence in the
+existing formatting/translation call. They are not a guarantee about every model result.
+
 Conservative rejection can leave an unformatted transcript. Translation checks do not prove
 semantic equivalence or native-speaker quality. Speech recognition may mishear the audio.
 No promise is made about AI detectors or universal naturalness.

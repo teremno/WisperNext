@@ -38,6 +38,7 @@ is `F8`; you can change it in Settings. The microphone button also starts and st
 - Dictation and translation in 16 languages.
 - Switch between Groq Whisper and ElevenLabs Scribe in Settings; the choice is saved.
 - Optional formatting for punctuation, capitalization, and paragraphs.
+- Spoken hesitation cleanup and plain personal phrasing, with preserved meaning and emphasis.
 - A floating microphone button, a configurable global hotkey, and optional automatic paste.
 - Automatic or manual microphone selection.
 - Active Windows WASAPI inputs only, without duplicate legacy audio interfaces.
@@ -50,6 +51,11 @@ and a warning is shown. The floating button keeps the warning until the next rec
 When optional formatting or translation runs, it is also instructed not to add
 stock AI, marketing, or bureaucratic phrasing. This does not rewrite expressions
 you actually spoke or guarantee that every recognition error will be corrected.
+Desktop ElevenLabs dictation enables Scribe's non-verbatim cleanup for fillers and
+false starts. Groq formatting can also clean narrowly defined Ukrainian restarts and
+drawn-out pronouns. English output avoids sentence em/en dashes while protecting
+quotes, code, links and numeric ranges. These controls improve presentation; they
+do not guarantee a particular style or semantic accuracy on every recording.
 
 ## Install
 

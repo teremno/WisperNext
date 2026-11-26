@@ -9,8 +9,9 @@ from wispernext.infrastructure.secrets import SecretValue
 class ElevenLabsTranscriptionTransport:
     """Make one bounded transcription request without automatic billable retries."""
 
-    def __init__(self, client: httpx.Client) -> None:
+    def __init__(self, client: httpx.Client, *, clean_speech: bool = False) -> None:
         self._client = client
+        self._clean_speech = clean_speech
 
     def close(self) -> None:
         self._client.close()
@@ -24,7 +25,7 @@ class ElevenLabsTranscriptionTransport:
             "diarize": "false",
             "tag_audio_events": "false",
             "timestamps_granularity": "none",
-            "no_verbatim": "false",
+            "no_verbatim": "true" if self._clean_speech else "false",
         }
         if language is not None:
             data["language_code"] = language
@@ -80,5 +81,6 @@ class ElevenLabsTranscriptionTransportFactory:
                 timeout=httpx.Timeout(60, connect=5, write=20),
                 follow_redirects=False,
                 transport=httpx.HTTPTransport(retries=0),
-            )
+            ),
+            clean_speech=True,
         )

@@ -13,6 +13,7 @@ from wispernext.application.text_processing import (
     ProviderTextResult,
     TextProcessingFailureCode,
     TextProcessingService,
+    TextValidationFailure,
 )
 from wispernext.infrastructure.config import LanguageCode
 from wispernext.infrastructure.secrets import EnvironmentSecretProvider, SecretValue
@@ -364,3 +365,127 @@ def test_repairs_that_change_negation_person_or_content_are_rejected(
     source: str, candidate: str
 ) -> None:
     assert not preserves_wording(source, candidate)
+
+
+@pytest.mark.parametrize(
+    "source,candidate",
+    [
+        ("М-м-м яяя хочу замовити чай.", "Я хочу замовити чай."),
+        ("Ммммм я я хочу написати листа.", "Я хочу написати листа."),
+        ("Я хочу хочу замовити чай.", "Я хочу замовити чай."),
+        ("Я я я можу подзвонити.", "Я можу подзвонити."),
+        ("Яяя", "Я"),
+        ("Ммм яяя", "Я"),
+        (
+            "М-м-м яяя я хочу хочу замовити чай і булочку на завтра.",
+            "Я хочу замовити чай і булочку на завтра.",
+        ),
+    ],
+)
+def test_ukrainian_fillers_prolonged_pronoun_and_adjacent_restarts_can_be_cleaned(
+    source, candidate
+):
+    processor, _ = service(ProviderTextResult(candidate, "uk"))
+    result = processor.process(
+        source,
+        model="model",
+        input_language=LanguageCode.UKRAINIAN,
+        output_language=None,
+        safe_formatting=True,
+    )
+    assert result.text == candidate
+    assert not result.used_fallback
+
+
+@pytest.mark.parametrize(
+    "source,candidate",
+    [
+        ("Ні ні я не прийду.", "Ні я не прийду."),
+        ("Я дуже дуже хочу чаю.", "Я дуже хочу чаю."),
+        ("Може я замовлю чай.", "Я замовлю чай."),
+        ('Збережи "яяя" без змін.', 'Збережи "я" без змін.'),
+        ("Збережи `яяя` без змін.", "Збережи `я` без змін."),
+        ("Я хочу замовити чай.", "Я хочу замовити."),
+        ("Я можу можу прийти.", "Я можу не прийти."),
+    ],
+)
+def test_cleanup_still_protects_emphasis_uncertainty_quotes_and_meaning(source, candidate):
+    assert not preserves_wording(source, candidate)
+
+
+def test_style_retry_repairs_punctuation_without_a_separate_editor_stage() -> None:
+    class RepairingTransport(FixedTransport):
+        reasons: list[object]
+
+        def __init__(self):
+            super().__init__(ProviderTextResult("Maybe we can talk — on Friday.", "en"))
+            self.reasons = []
+
+        def process(self, transcript: str, **kwargs: object) -> ProviderTextResult:
+            self.reasons.append(kwargs["retry_reason"])
+            return (
+                self.result
+                if len(self.reasons) == 1
+                else ProviderTextResult("Maybe we can talk on Friday.", "en")
+            )
+
+    transport = RepairingTransport()
+    processor = TextProcessingService(
+        EnvironmentSecretProvider({"WISPER_GROQ_API_KEY": "test"}), FixedFactory(transport)
+    )
+    result = processor.process(
+        "maybe we can talk on Friday",
+        model="model",
+        input_language=LanguageCode.ENGLISH,
+        output_language=None,
+        safe_formatting=True,
+    )
+    assert not result.used_fallback
+    assert result.attempts == 2
+    assert transport.reasons == [None, TextValidationFailure.STYLE]
+    assert transport.close_count == 1
+
+
+def test_repeated_bad_style_has_a_bounded_retry_then_preserves_source() -> None:
+    source = "maybe we can talk on Friday"
+    processor, _ = service(ProviderTextResult("Maybe we can talk — on Friday.", "en"))
+    result = processor.process(
+        source,
+        model="model",
+        input_language=LanguageCode.ENGLISH,
+        output_language=None,
+        safe_formatting=True,
+    )
+    assert result.used_fallback and result.text == source
+    assert result.attempts == 2
+
+
+def test_style_retry_never_overrides_a_lost_negation() -> None:
+    source = "I cannot come tomorrow"
+    processor, _ = service(ProviderTextResult("I can come — tomorrow.", "en"))
+    result = processor.process(
+        source,
+        model="model",
+        input_language=LanguageCode.ENGLISH,
+        output_language=None,
+        safe_formatting=True,
+    )
+    assert result.used_fallback and result.text == source
+    assert result.validation_failure is TextValidationFailure.WORDING
+    assert result.attempts == 1
+
+
+@pytest.mark.parametrize(
+    "source,candidate",
+    [
+        ("Товщина 20 мм.", "Товщина 20."),
+        ("Відстань 10 м.", "Відстань 10."),
+        ("Width 20 mm.", "Width 20."),
+    ],
+)
+def test_measurement_units_are_not_discarded_as_hesitations(source, candidate):
+    assert not preserves_wording(source, candidate)
+
+
+def test_measurement_spacing_can_still_be_formatted():
+    assert preserves_wording("товщина 20мм", "Товщина 20 мм.")

@@ -136,11 +136,19 @@ _HESITATIONS = frozenset(
     ]
 )
 _MAXIMUM_REPAIR_RUN = 3
+# This is an eligibility list, not an automatic deduplicator. Emphasis and negations
+# stay protected; the text model must decide whether a permitted repeat is accidental.
+_RESTART_WORDS = frozenset({"я", "хочу", "можу", "буду", "треба", "i"})
+_HUMMING = re.compile(r"(?<!\w)м(?:\s*[-–—]\s*м){1,10}(?!\w)", re.IGNORECASE)
+_EXACT_FRAGMENTS = re.compile(r'```[\s\S]*?```|`[^`\n]+`|"[^"\n]*"|“[^”\n]*”|«[^»\n]*»')
+# Millimetres must not be mistaken for a hesitation when filtering the Cyrillic "мм".
+_MEASUREMENTS = re.compile(r"(?<!\w)\d+(?:[.,]\d+)?\s*(?:мм|см|км|м|mm|cm|km|m)\b")
 
 
 def lexical_tokens(text: str) -> list[str]:
     """Tokenize Unicode letters and marks, including unspaced Chinese/Japanese text."""
     normalized = unicodedata.normalize("NFC", text.translate(_APOSTROPHES)).casefold()
+    normalized = _HUMMING.sub("ммм", normalized)
     tokens: list[str] = []
     word: list[str] = []
     for index, character in enumerate(normalized):
@@ -177,10 +185,20 @@ def preserves_literals(source: str, candidate: str) -> bool:
 
 def preserves_wording(source: str, candidate: str) -> bool:
     """Allow bounded context-supported recognition repairs without broad rewriting."""
+    if Counter(re.sub(r"\s", "", value) for value in _MEASUREMENTS.findall(source)) != Counter(
+        re.sub(r"\s", "", value) for value in _MEASUREMENTS.findall(candidate)
+    ):
+        return False
+    if any(
+        candidate.count(fragment) < source.count(fragment)
+        for fragment in _EXACT_FRAGMENTS.findall(source)
+    ):
+        return False
     original = lexical_tokens(source)
     formatted = lexical_tokens(candidate)
     if original == formatted:
         return True
+    original = ["я" if 2 <= len(word) <= 12 and set(word) == {"я"} else word for word in original]
     changes = 0
     matcher = SequenceMatcher(None, original, formatted, autojunk=False)
     for tag, start, end, repaired_start, repaired_end in matcher.get_opcodes():
@@ -188,15 +206,34 @@ def preserves_wording(source: str, candidate: str) -> bool:
             continue
         before = original[start:end]
         after = formatted[repaired_start:repaired_end]
-        if tag == "delete" and all(word in _HESITATIONS for word in before):
+        if tag == "delete" and _is_disfluency_deletion(original, start, end):
             continue
-        if not _is_recognition_repair(before, after):
+        repair_before = [word for word in before if not _is_hesitation(word)]
+        if not _is_recognition_repair(repair_before, after):
             return False
-        changes += max(len(before), len(after))
+        changes += max(len(repair_before), len(after))
     # Long dictation from a distant microphone may contain several separate errors, but
     # unchanged words must still dominate so the meaning stays anchored.
     maximum_changes = 1 if len(original) <= 2 else min(len(original) // 2, 4 + len(original) // 10)
     return changes <= maximum_changes
+
+
+def _is_disfluency_deletion(words: list[str], start: int, end: int) -> bool:
+    """Allow fillers or duplicate restart words only when one adjacent copy survives."""
+    for word in words[start:end]:
+        if _is_hesitation(word):
+            continue
+        if word not in _RESTART_WORDS:
+            return False
+        if not (
+            (start > 0 and words[start - 1] == word) or (end < len(words) and words[end] == word)
+        ):
+            return False
+    return True
+
+
+def _is_hesitation(word: str) -> bool:
+    return word in _HESITATIONS or re.fullmatch(r"м{2,12}|е{3,12}|э{3,12}", word) is not None
 
 
 def _is_recognition_repair(before: list[str], after: list[str]) -> bool:
