@@ -1,7 +1,10 @@
 from pathlib import Path
 
+from wispernext.application.transcription import TranscriptionFailureCode
+from wispernext.audio.signal import CapturedAudio
 from wispernext.bootstrap import build_application_services
 from wispernext.domain import ApplicationState
+from wispernext.infrastructure.config import TranscriptionProvider
 
 
 def test_composition_root_is_side_effect_free_and_returns_fresh_services(tmp_path: Path) -> None:
@@ -23,3 +26,15 @@ def test_composition_root_is_side_effect_free_and_returns_fresh_services(tmp_pat
     assert first.diagnostic_journal is not second.diagnostic_journal
     assert first.diagnostic_journal.path == settings_path.parent / "logs" / "diagnostics.jsonl"
     assert not settings_path.parent.exists()
+
+
+def test_missing_scribe_key_never_uses_groq_key_or_an_external_request(tmp_path: Path) -> None:
+    services = build_application_services(
+        settings_path=tmp_path / "settings.json", environ={"WISPER_GROQ_API_KEY": "groq-only"}
+    )
+    audio = CapturedAudio((0.1, -0.1) * 24_000, 48_000)
+    result = services.transcription.transcribe(
+        audio, model="whisper-large-v3", language=None, provider=TranscriptionProvider.ELEVENLABS
+    )
+    assert result.failure is TranscriptionFailureCode.MISSING_API_KEY
+    assert not (tmp_path / "settings.json").exists()

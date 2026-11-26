@@ -12,7 +12,7 @@ from uuid import uuid4
 
 from wispernext.domain import HotkeyValidationError, MicrophoneSelectionMode, parse_hotkey
 
-CURRENT_SCHEMA_VERSION: Final = 6
+CURRENT_SCHEMA_VERSION: Final = 7
 MIN_RECORDING_SECONDS: Final = 5
 DEFAULT_TRANSCRIPTION_MODEL: Final = "whisper-large-v3"
 MAX_RECORDING_SECONDS: Final = 1_800
@@ -47,6 +47,13 @@ class InterfaceLanguage(StrEnum):
     RUSSIAN = "ru"
 
 
+class TranscriptionProvider(StrEnum):
+    """Audio provider selection, independent of Groq text processing."""
+
+    GROQ = "groq"
+    ELEVENLABS = "elevenlabs"
+
+
 @dataclass(frozen=True, slots=True)
 class Settings:
     """Validated non-secret application settings."""
@@ -66,6 +73,7 @@ class Settings:
     output_language: LanguageCode | None = None
     safe_formatting: bool = True
     transcription_model: str = DEFAULT_TRANSCRIPTION_MODEL
+    transcription_provider: TranscriptionProvider = TranscriptionProvider.GROQ
     text_model: str = "openai/gpt-oss-120b"
 
 
@@ -87,22 +95,23 @@ class SettingsStorageError(RuntimeError):
 
 
 _FIELDS: Final = frozenset(Settings.__dataclass_fields__)
+_LEGACY_FIELDS: Final = _FIELDS - {"transcription_provider"}
 _POSITION_FIELDS: Final = frozenset({"floating_button_x", "floating_button_y"})
-_VERSION_ZERO_FIELDS: Final = _FIELDS - {
+_VERSION_ZERO_FIELDS: Final = _LEGACY_FIELDS - {
     "schema_version",
     "microphone_selection_mode",
     "interface_language",
     *_POSITION_FIELDS,
 }
-_VERSION_ONE_FIELDS: Final = _FIELDS - {
+_VERSION_ONE_FIELDS: Final = _LEGACY_FIELDS - {
     "microphone_selection_mode",
     "interface_language",
     *_POSITION_FIELDS,
 }
-_VERSION_TWO_FIELDS: Final = _FIELDS - {"interface_language", *_POSITION_FIELDS}
-_VERSION_THREE_FIELDS: Final = _FIELDS - {"interface_language"}
+_VERSION_TWO_FIELDS: Final = _LEGACY_FIELDS - {"interface_language", *_POSITION_FIELDS}
+_VERSION_THREE_FIELDS: Final = _LEGACY_FIELDS - {"interface_language"}
 _VERSION_FOUR_FIELDS: Final = _VERSION_THREE_FIELDS
-_VERSION_FIVE_FIELDS: Final = _FIELDS
+_VERSION_FIVE_FIELDS: Final = _LEGACY_FIELDS
 # Turbo was the default before version 6; full Whisper makes fewer Ukrainian errors.
 _PREVIOUS_DEFAULT_TRANSCRIPTION_MODEL: Final = "whisper-large-v3-turbo"
 
@@ -204,14 +213,18 @@ def decode_settings(payload: object) -> Settings:
         if missing:
             raise SettingsValidationError(f"Missing settings fields: {sorted(missing)!r}.")
         values = {**values, "schema_version": CURRENT_SCHEMA_VERSION}
+    elif version == 6:
+        if set(values) != _LEGACY_FIELDS:
+            raise SettingsValidationError("Invalid version 6 settings fields.")
+        values = {**values, "schema_version": CURRENT_SCHEMA_VERSION}
     elif version != CURRENT_SCHEMA_VERSION:
         raise SettingsValidationError(f"Unsupported settings schema version: {version}.")
 
-    if (
-        version != CURRENT_SCHEMA_VERSION
-        and values.get("transcription_model") == _PREVIOUS_DEFAULT_TRANSCRIPTION_MODEL
-    ):
+    if version < 6 and values.get("transcription_model") == _PREVIOUS_DEFAULT_TRANSCRIPTION_MODEL:
         values = {**values, "transcription_model": DEFAULT_TRANSCRIPTION_MODEL}
+
+    if version < 7:
+        values = {**values, "transcription_provider": TranscriptionProvider.GROQ.value}
 
     unknown = set(values) - _FIELDS
     missing = _FIELDS - set(values)
@@ -251,6 +264,12 @@ def decode_settings(payload: object) -> Settings:
     safe_formatting = _required_bool(merged, "safe_formatting")
     transcription_model = _required_string(merged, "transcription_model", max_length=128)
     text_model = _required_string(merged, "text_model", max_length=128)
+    try:
+        provider = TranscriptionProvider(
+            _required_string(merged, "transcription_provider", max_length=32)
+        )
+    except ValueError as exc:
+        raise SettingsValidationError("Unsupported transcription provider.") from exc
 
     return Settings(
         microphone_selection_mode=selection_mode,
@@ -267,6 +286,7 @@ def decode_settings(payload: object) -> Settings:
         output_language=output_language,
         safe_formatting=safe_formatting,
         transcription_model=transcription_model,
+        transcription_provider=provider,
         text_model=text_model,
     )
 
@@ -291,6 +311,7 @@ def encode_settings(settings: Settings) -> dict[str, object]:
         "output_language": settings.output_language.value if settings.output_language else None,
         "safe_formatting": settings.safe_formatting,
         "transcription_model": settings.transcription_model,
+        "transcription_provider": settings.transcription_provider.value,
         "text_model": settings.text_model,
     }
 

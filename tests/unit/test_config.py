@@ -12,6 +12,7 @@ from wispernext.infrastructure.config import (
     Settings,
     SettingsStorageError,
     SettingsValidationError,
+    TranscriptionProvider,
     decode_settings,
     encode_settings,
 )
@@ -31,6 +32,7 @@ def test_settings_round_trip_preserves_typed_values(tmp_path: Path) -> None:
         interface_language=InterfaceLanguage.RUSSIAN,
         input_language=LanguageCode.UKRAINIAN,
         output_language=LanguageCode.ENGLISH,
+        transcription_provider=TranscriptionProvider.ELEVENLABS,
     )
 
     store.save(expected)
@@ -69,6 +71,7 @@ def test_version_one_manual_microphone_is_migrated_without_losing_preference() -
         )
     )
     payload["schema_version"] = 1
+    payload.pop("transcription_provider")
     payload.pop("microphone_selection_mode")
     payload.pop("floating_button_x")
     payload.pop("floating_button_y")
@@ -84,6 +87,7 @@ def test_version_one_manual_microphone_is_migrated_without_losing_preference() -
 def test_version_two_settings_migrate_with_unset_button_position() -> None:
     payload = encode_settings(Settings())
     payload["schema_version"] = 2
+    payload.pop("transcription_provider")
     payload.pop("floating_button_x")
     payload.pop("floating_button_y")
     payload.pop("interface_language")
@@ -98,6 +102,7 @@ def test_version_two_settings_migrate_with_unset_button_position() -> None:
 def test_version_three_settings_migrate_deprecated_default_text_model() -> None:
     payload = encode_settings(Settings())
     payload["schema_version"] = 3
+    payload.pop("transcription_provider")
     payload["text_model"] = "llama-3.3-70b-versatile"
     payload.pop("interface_language")
 
@@ -111,6 +116,7 @@ def test_version_three_settings_migrate_deprecated_default_text_model() -> None:
 def test_previous_turbo_default_migrates_to_full_whisper(version: int) -> None:
     payload = encode_settings(Settings(transcription_model="whisper-large-v3-turbo"))
     payload["schema_version"] = version
+    payload.pop("transcription_provider")
     if version == 4:
         payload.pop("interface_language")
 
@@ -126,9 +132,23 @@ def test_current_settings_keep_an_explicit_turbo_choice() -> None:
     assert decode_settings(payload).transcription_model == "whisper-large-v3-turbo"
 
 
+def test_version_six_keeps_preferences_and_defaults_to_groq() -> None:
+    original = Settings(
+        transcription_model="whisper-large-v3-turbo",
+        input_language=LanguageCode.UKRAINIAN,
+        output_language=LanguageCode.ENGLISH,
+        auto_paste=True,
+    )
+    payload = encode_settings(original)
+    payload["schema_version"] = 6
+    payload.pop("transcription_provider")
+    assert decode_settings(payload) == original
+
+
 def test_version_four_settings_migrate_to_system_interface_language() -> None:
     payload = encode_settings(Settings(output_language=LanguageCode.RUSSIAN))
     payload["schema_version"] = 4
+    payload.pop("transcription_provider")
     payload.pop("interface_language")
 
     migrated = decode_settings(payload)
@@ -152,6 +172,8 @@ def test_version_four_settings_migrate_to_system_interface_language() -> None:
         {"max_recording_seconds": 1_801},
         {"input_language": "xx"},
         {**encode_settings(Settings()), "interface_language": "xx"},
+        {**encode_settings(Settings()), "transcription_provider": "unknown"},
+        {**encode_settings(Settings()), "transcription_provider": None},
         {"hotkey": ""},
         {**encode_settings(Settings()), "hotkey": "A"},
         {**encode_settings(Settings()), "hotkey": "7"},

@@ -28,7 +28,8 @@ from wispernext.application.text_processing import (
     TextProcessingService,
     processing_mode,
 )
-from wispernext.application.transcription import TranscriptionFailureCode, TranscriptionService
+from wispernext.application.transcription import TranscriptionFailureCode
+from wispernext.application.transcription_routing import TranscriptionRouter
 from wispernext.audio.catalog import MicrophoneCatalogService
 from wispernext.audio.devices import InputDevice, ResolutionStatus
 from wispernext.audio.session import AudioSessionError, AudioSessionService
@@ -41,7 +42,12 @@ from wispernext.domain import (
     ErrorCode,
     StateSnapshot,
 )
-from wispernext.infrastructure.config import JsonSettingsStore, Settings, SettingsStorageError
+from wispernext.infrastructure.config import (
+    JsonSettingsStore,
+    Settings,
+    SettingsStorageError,
+    TranscriptionProvider,
+)
 
 StateListener = Callable[[StateSnapshot], None]
 UiDispatcher = Callable[[Callable[[], None]], None]
@@ -75,7 +81,7 @@ class DictationController:
         state_machine: ApplicationStateMachine,
         microphone_catalog: MicrophoneCatalogService,
         audio_session: AudioSessionService,
-        transcription: TranscriptionService,
+        transcription: TranscriptionRouter,
         text_processing: TextProcessingService,
         clipboard_delivery: ClipboardDeliveryService,
         auto_paste: AutoPasteService,
@@ -144,6 +150,13 @@ class DictationController:
         on_error: Callable[[str], None],
     ) -> None:
         try:
+            if self._state_machine.snapshot().state in {
+                ApplicationState.OPENING_AUDIO,
+                ApplicationState.RECORDING,
+                ApplicationState.STOPPING_AUDIO,
+            }:
+                self._ui_dispatcher(lambda: on_error("notice.microphones_recording"))
+                return
             devices = self._microphone_catalog.list_devices()
         except Exception:
             self._ui_dispatcher(lambda: on_error("notice.microphones_failed"))
@@ -266,9 +279,12 @@ class DictationController:
                 audio,
                 model=settings.transcription_model,
                 language=settings.input_language,
+                provider=settings.transcription_provider,
             )
             if not transcription.succeeded or transcription.text is None:
-                self._fail(_transcription_error(transcription.failure))
+                self._fail(
+                    _transcription_error(transcription.failure, settings.transcription_provider)
+                )
                 return
 
             final_text = transcription.text
@@ -425,7 +441,34 @@ def _audio_error(category: AudioCategory) -> AppError:
     return AppError(code, message, True)
 
 
-def _transcription_error(failure: TranscriptionFailureCode | None) -> AppError:
+def _transcription_error(
+    failure: TranscriptionFailureCode | None,
+    provider: TranscriptionProvider = TranscriptionProvider.GROQ,
+) -> AppError:
+    if provider is TranscriptionProvider.ELEVENLABS:
+        if failure is TranscriptionFailureCode.MISSING_API_KEY:
+            message = "ElevenLabs: налаштуйте API key через configure_elevenlabs_key.py."
+        elif failure is TranscriptionFailureCode.PERMISSION_DENIED:
+            message = "ElevenLabs: ключу потрібен дозвіл Speech to Text (speech_to_text)."
+        elif failure is TranscriptionFailureCode.AUTHENTICATION:
+            message = "ElevenLabs відхилив API key. Перевірте збережений ключ."
+        elif failure is TranscriptionFailureCode.RATE_LIMITED:
+            message = "ElevenLabs: досягнуто ліміту. Перевірте квоту або повторіть пізніше."
+        elif failure is TranscriptionFailureCode.TIMEOUT:
+            message = "ElevenLabs не відповів вчасно. Перевірте з’єднання та повторіть запис."
+        else:
+            message = "ElevenLabs не розпізнав аудіо або сервіс недоступний. Спробуйте знову."
+        code = (
+            ErrorCode.PERMISSION_DENIED
+            if failure
+            in {
+                TranscriptionFailureCode.MISSING_API_KEY,
+                TranscriptionFailureCode.PERMISSION_DENIED,
+                TranscriptionFailureCode.AUTHENTICATION,
+            }
+            else ErrorCode.PROVIDER_UNAVAILABLE
+        )
+        return AppError(code, message, True)
     if failure is TranscriptionFailureCode.MISSING_API_KEY:
         return AppError(ErrorCode.PERMISSION_DENIED, "Groq API-ключ не налаштований.", True)
     if failure in {

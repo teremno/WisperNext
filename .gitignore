@@ -25,6 +25,8 @@ models/
 *.mp3
 *.flac
 *.m4a
+# Private paired-ASR artifacts may contain personal reference and recognized text.
+asr-evaluation/
 .vscode/
 .idea/
 Thumbs.db

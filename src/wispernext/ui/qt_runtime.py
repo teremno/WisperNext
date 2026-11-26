@@ -122,7 +122,7 @@ def run_desktop_application(
         focus_port=services.focus_port,
         settings_store=services.settings_store,
         initial_settings=settings,
-        state_listener=lambda snapshot: _render_state(app, button, snapshot),
+        state_listener=lambda snapshot: _render_state(app, button, snapshot, tray.show_warning),
         notice_listener=lambda key: notice_callback_holder[0](key),
         ui_dispatcher=dispatcher.dispatch,
         diagnostic_journal=services.diagnostic_journal,
@@ -288,7 +288,14 @@ def _render_state(
     app: QApplication,
     button: FloatingMicrophoneButton,
     snapshot: StateSnapshot,
+    show_warning: Callable[[str], None] | None = None,
 ) -> None:
     button.render_snapshot(snapshot)
+    if (
+        snapshot.state is ApplicationState.RECOVERABLE_ERROR
+        and snapshot.last_error is not None
+        and show_warning is not None
+    ):
+        show_warning(snapshot.last_error.user_message)
     if snapshot.state is ApplicationState.TERMINATED:
         app.quit()

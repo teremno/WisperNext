@@ -11,6 +11,7 @@ from wispernext.application import (
     TextProcessingMode,
     TextProcessingProviderError,
 )
+from wispernext.application.text_processing import TextValidationFailure
 from wispernext.groq.text_processing import (
     GroqTextProcessingTransport,
     GroqTextProcessingTransportFactory,
@@ -57,6 +58,7 @@ def test_transport_uses_schema_bound_capped_translation_request() -> None:
     response_format = call["response_format"]
     assert isinstance(response_format, dict)
     assert response_format["type"] == "json_schema"
+    assert response_format["json_schema"]["schema"]["properties"]["language"]["enum"] == ["en"]
     messages = call["messages"]
     assert isinstance(messages, list)
     assert "Привіт" not in messages[0]["content"]
@@ -102,6 +104,27 @@ def test_auto_detect_formatting_uses_general_voice_rules_without_guessing_a_lang
     assert "stock AI wording" in system
     assert "Russian calques" not in system
     assert "LinkedIn boilerplate" not in system
+    schema = completions.calls[0]["response_format"]
+    assert isinstance(schema, dict)
+    assert set(schema["json_schema"]["schema"]["properties"]["language"]["enum"]) == {
+        language.value for language in LanguageCode
+    }
+
+
+def test_retry_explains_literal_rejection_without_exposing_previous_output() -> None:
+    completions = FakeCompletions('{"text":"Come at 10:30?","language":"en"}')
+    transport = GroqTextProcessingTransport(fake_client(completions))
+    transport.process(
+        "Прийдеш: 10:30?",
+        model="model",
+        mode=TextProcessingMode.TRANSLATE,
+        target_language=LanguageCode.ENGLISH,
+        retry_reason=TextValidationFailure.LITERALS,
+    )
+    messages = completions.calls[0]["messages"]
+    assert isinstance(messages, list)
+    assert "failed validation (literals)" in messages[0]["content"]
+    assert "numeric literal" in messages[0]["content"]
 
 
 @pytest.mark.parametrize("target_language", list(LanguageCode))

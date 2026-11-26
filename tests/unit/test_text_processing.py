@@ -41,6 +41,7 @@ class FakeTransport:
         model: str,
         mode: TextProcessingMode,
         target_language: LanguageCode | None,
+        retry_reason: TextValidationFailure | None = None,
     ) -> ProviderTextResult:
         self.calls.append((model, mode, target_language))
         if isinstance(self.result, Exception):
@@ -158,6 +159,7 @@ def test_unchanged_ukrainian_to_russian_translation_is_retried_once() -> None:
             model: str,
             mode: TextProcessingMode,
             target_language: LanguageCode | None,
+            retry_reason: TextValidationFailure | None = None,
         ) -> ProviderTextResult:
             self.calls.append((model, mode, target_language))
             return self.results.pop(0)
@@ -319,6 +321,7 @@ def test_schema_failure_is_retried_once_in_formatting_mode() -> None:
             model: str,
             mode: TextProcessingMode,
             target_language: LanguageCode | None,
+            retry_reason: TextValidationFailure | None = None,
         ) -> ProviderTextResult:
             self.calls.append((model, mode, target_language))
             if not self.failed:
@@ -384,3 +387,37 @@ def test_valid_english_translation_remains_deliverable() -> None:
     assert not result.used_fallback
     assert result.text == "I will arrive at 10:30."
     assert result.validation_failure is None
+
+
+def test_literal_rejection_is_forwarded_to_the_retry() -> None:
+    class RepairingTransport(FakeTransport):
+        def __init__(self) -> None:
+            super().__init__(ProviderTextResult("Come at 11:30?", "en"))
+            self.reasons: list[TextValidationFailure | None] = []
+
+        def process(
+            self,
+            transcript: str,
+            *,
+            model: str,
+            mode: TextProcessingMode,
+            target_language: LanguageCode | None,
+            retry_reason: TextValidationFailure | None = None,
+        ) -> ProviderTextResult:
+            self.reasons.append(retry_reason)
+            return ProviderTextResult(
+                "Come at 11:30?" if retry_reason is None else "Come at 10:30?", "en"
+            )
+
+    transport = RepairingTransport()
+    processor = TextProcessingService(FakeSecretProvider(), FakeFactory(transport))
+    result = processor.process(
+        "Прийдеш: 10:30?",
+        model="model",
+        input_language=LanguageCode.UKRAINIAN,
+        output_language=LanguageCode.ENGLISH,
+        safe_formatting=True,
+    )
+    assert result.text == "Come at 10:30?"
+    assert not result.used_fallback
+    assert transport.reasons == [None, TextValidationFailure.LITERALS]

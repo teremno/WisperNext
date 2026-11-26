@@ -24,7 +24,12 @@ from PySide6.QtWidgets import (
 
 from wispernext.audio.devices import InputDevice
 from wispernext.domain import HotkeyValidationError, MicrophoneSelectionMode, parse_hotkey
-from wispernext.infrastructure.config import InterfaceLanguage, LanguageCode, Settings
+from wispernext.infrastructure.config import (
+    InterfaceLanguage,
+    LanguageCode,
+    Settings,
+    TranscriptionProvider,
+)
 from wispernext.ui.i18n import (
     CONTENT_LANGUAGE_ORDER,
     interface_language_options,
@@ -82,14 +87,18 @@ class SettingsDialog(QDialog):
         interface_layout.addRow(self._text("settings.interface_language"), self._interface_language)
 
         self._microphone = QComboBox()
+        # Device names can be long; keep the source row within a narrow settings window.
+        self._microphone.setSizeAdjustPolicy(
+            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
+        )
+        self._microphone.setMinimumContentsLength(12)
         self._microphone.setAccessibleName(self._text("settings.microphone_accessible"))
         self._microphone.addItem(self._text("settings.microphone_default"), None)
+        self._unavailable_microphone_id: str | None = None
         if settings.microphone_selection_mode is MicrophoneSelectionMode.MANUAL:
-            self._microphone.addItem(
-                self._text("settings.saved_microphone_unavailable"),
-                settings.selected_microphone_id,
-            )
-            self._microphone.setCurrentIndex(1)
+            self._unavailable_microphone_id = settings.selected_microphone_id
+            self._microphone.setPlaceholderText(self._text("settings.saved_microphone_unavailable"))
+            self._microphone.setCurrentIndex(-1)
         self._refresh = QPushButton(self._text("settings.refresh"))
         self._refresh.setAccessibleName(self._text("settings.refresh_accessible"))
         self._refresh.clicked.connect(self.start_refresh)
@@ -102,6 +111,25 @@ class SettingsDialog(QDialog):
         audio_group = QGroupBox(self._text("settings.microphone_group"))
         audio_layout = QFormLayout(audio_group)
         audio_layout.addRow(self._text("settings.microphone_source"), microphone_row)
+
+        self._transcription_provider = QComboBox()
+        self._transcription_provider.setObjectName("transcription_provider")
+        self._transcription_provider.setAccessibleName(
+            self._text("settings.transcription_provider")
+        )
+        self._transcription_provider.addItem("Groq Whisper", TranscriptionProvider.GROQ.value)
+        self._transcription_provider.addItem(
+            "ElevenLabs Scribe", TranscriptionProvider.ELEVENLABS.value
+        )
+        self._transcription_provider.setCurrentIndex(
+            self._transcription_provider.findData(settings.transcription_provider.value)
+        )
+        provider_help = QLabel(self._text("settings.transcription_help"))
+        provider_help.setWordWrap(True)
+        audio_layout.addRow(
+            self._text("settings.transcription_provider"), self._transcription_provider
+        )
+        audio_layout.addRow(provider_help)
 
         self._input_language = QComboBox()
         self._input_language.setAccessibleName(self._text("settings.input_accessible"))
@@ -199,11 +227,11 @@ class SettingsDialog(QDialog):
 
     def load_microphones(self, devices: tuple[InputDevice, ...]) -> None:
         """Populate stable device choices while preserving the current preference."""
-        selected_id = self._microphone.currentData()
+        selected_id = self._selected_microphone_id()
         self._microphone.clear()
         self._microphone.addItem(self._text("settings.microphone_default"), None)
         for device in devices:
-            label = f"{device.name} · {device.host_api}"
+            label = device.name
             self._microphone.addItem(label, device.stable_id)
         if selected_id is not None:
             index = self._microphone.findData(selected_id)
@@ -211,10 +239,11 @@ class SettingsDialog(QDialog):
                 self._microphone.setCurrentIndex(index)
             else:
                 # Preserve a disconnected manual choice; saving must never opt into fallback.
-                self._microphone.addItem(
-                    self._text("settings.saved_microphone_unavailable"), selected_id
+                self._unavailable_microphone_id = selected_id
+                self._microphone.setPlaceholderText(
+                    self._text("settings.saved_microphone_unavailable")
                 )
-                self._microphone.setCurrentIndex(self._microphone.count() - 1)
+                self._microphone.setCurrentIndex(-1)
                 self._status.setText(self._text("settings.saved_microphone_unavailable"))
                 self._set_refreshing(False)
                 return
@@ -240,7 +269,7 @@ class SettingsDialog(QDialog):
 
     def draft_settings(self) -> Settings:
         """Build the immutable settings value represented by visible controls."""
-        selected_id = self._microphone.currentData()
+        selected_id = self._selected_microphone_id()
         mode = (
             MicrophoneSelectionMode.SYSTEM_DEFAULT
             if selected_id is None
@@ -251,6 +280,9 @@ class SettingsDialog(QDialog):
             microphone_selection_mode=mode,
             selected_microphone_id=selected_id,
             interface_language=_selected_interface_language(self._interface_language),
+            transcription_provider=TranscriptionProvider(
+                self._transcription_provider.currentData()
+            ),
             input_language=_selected_language(self._input_language),
             output_language=_selected_language(self._output_language),
             safe_formatting=self._safe_formatting.isChecked(),
@@ -266,6 +298,12 @@ class SettingsDialog(QDialog):
         self._buttons.button(QDialogButtonBox.StandardButton.Save).setEnabled(
             not refreshing and not self._saving
         )
+
+    def _selected_microphone_id(self) -> str | None:
+        if self._microphone.currentIndex() < 0:
+            return self._unavailable_microphone_id
+        value = self._microphone.currentData()
+        return value if isinstance(value, str) else None
 
     def _save(self) -> None:
         try:

@@ -12,7 +12,7 @@ Application Controller + State Machine
 Audio Session Service
               |
               v
-Groq Transcription Client
+Transcription Router → Groq Whisper / ElevenLabs Scribe
               |
               v
 Optional Groq Text Formatter / Translator
@@ -22,6 +22,9 @@ Clipboard Delivery + Optional Safe Auto-paste
 ```
 
 Settings provide the selected microphone, allowed hotkey, input language, output language, auto-paste preference, and secret lookup configuration.
+Schema 7 persists `transcription_provider` separately from the Groq transcription model.
+Older settings migrate to Groq while preserving preferences. An active recording freezes
+its provider and other settings; changes take effect on the next recording.
 
 ## Component boundaries
 
@@ -46,6 +49,12 @@ Settings provide the selected microphone, allowed hotkey, input language, output
 - Resolves the stable selected device identity.
 - Opens exactly one selected endpoint per recording.
 - Never changes Windows audio configuration.
+- Windows device metadata comes only from WASAPI active endpoints; MME, DirectSound
+  aliases and WDM-KS driver pins do not become microphone choices.
+- Refresh rebuilds PortAudio's cached snapshot while idle. A process-wide stream lease
+  forbids reinitialization until the owned input stream has closed successfully.
+- The system-default index comes from WASAPI, matching the filtered catalog. Legacy
+  manual IDs are never guessed or silently replaced with another microphone.
 
 ### Groq client
 
@@ -53,6 +62,16 @@ Settings provide the selected microphone, allowed hotkey, input language, output
 - Optionally formats punctuation or translates.
 - Uses bounded timeouts and typed errors.
 - Never logs API keys, audio, or dictated text.
+
+### Transcription routing and ElevenLabs client
+
+- `application/transcription_routing.py` selects one validated transcription service.
+- Each service receives its own lazy secret getter; no keys are read before valid audio.
+- ElevenLabs fixes the model to `scribe_v3`; the Groq model preference is preserved.
+- `elevenlabs/transcription.py` uses the existing httpx dependency, bounded timeouts,
+  no redirects, and no automatic retries. No cross-provider fallback occurs.
+- Groq text formatting/translation is a separate stage regardless of the audio provider.
+- Audio and text stay out of diagnostics; raw paired evaluation artifacts stay outside Git.
 
 ### Delivery service
 
@@ -64,7 +83,7 @@ Settings provide the selected microphone, allowed hotkey, input language, output
 ## Dependency direction
 
 ```text
-UI / Windows adapters / Groq adapter / storage
+UI / Windows adapters / Groq and ElevenLabs adapters / storage
                     |
                     v
              application services
@@ -82,6 +101,8 @@ src/wispernext/
   application/
   audio/
   groq/
+  elevenlabs/
+  evaluation/
   infrastructure/
   platform/windows/
   ui/

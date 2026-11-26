@@ -4,6 +4,8 @@ Free voice typing and speech-to-text for Windows, with optional translation.
 
 WisperNext is open source. It works with Groq's Free Plan for speech
 recognition, formatting, and translation, subject to [Groq's usage limits](https://console.groq.com/docs/rate-limits).
+You can also choose ElevenLabs Scribe for recognition while keeping formatting and
+translation on Groq. ElevenLabs has separate usage charges and requires its own key.
 
 Speak naturally and insert text where you're working. Keep the original language
 or translate into one of 16 supported languages. Use it for messages, emails,
@@ -34,9 +36,11 @@ is `F8`; you can change it in Settings. The microphone button also starts and st
 ## Features
 
 - Dictation and translation in 16 languages.
+- Switch between Groq Whisper and ElevenLabs Scribe in Settings; the choice is saved.
 - Optional formatting for punctuation, capitalization, and paragraphs.
 - A floating microphone button, a configurable global hotkey, and optional automatic paste.
 - Automatic or manual microphone selection.
+- Active Windows WASAPI inputs only, without duplicate legacy audio interfaces.
 - English, Ukrainian, and Russian interface languages.
 
 Formatting is designed to keep your wording and tone. If optional processing fails
@@ -55,15 +59,23 @@ Groq's limits apply. Windows 11 is the tested platform.
 A production installer is not available yet.
 
 [Follow the Windows installation guide](docs/INSTALL_WINDOWS.md).
+For ElevenLabs, see the short [key permissions and provider setup guide](docs/ELEVENLABS.md)
+(Ukrainian), including the scope and limits of our first comparison.
 
 ## Data and privacy
 
-WisperNext needs an internet connection. Audio is sent to Groq for speech recognition;
-optional formatting and translation also send the transcript to Groq. The API key
-is stored in Windows Credential Manager. Diagnostic logs exclude dictated text,
+WisperNext needs an internet connection. Audio is sent to the selected recognition
+provider (Groq or ElevenLabs); optional formatting and translation send the transcript
+to Groq. API keys are stored separately in Windows Credential Manager. Diagnostic logs exclude dictated text,
 audio, clipboard contents, and API keys.
+Private comparison recordings, reference texts and transcripts are kept outside Git.
+Published comparison notes contain only sanitized findings, with no personal quotes.
 
 ## Feedback and development
+
+For an opt-in Ukrainian recognition comparison with ElevenLabs Scribe, see
+[the ASR evaluation guide](docs/ASR_COMPARISON.md). This standalone tool compares
+the same audio through both providers without changing desktop settings.
 
 [Open an issue](https://github.com/teremno/WisperNext/issues) for bugs or feature requests,
 or contact [S.O.V (@sovpoker)](https://x.com/sovpoker).

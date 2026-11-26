@@ -5,15 +5,11 @@ from typing import Any, Protocol
 
 import sounddevice  # type: ignore[import-untyped]
 
+from wispernext.audio.backend_types import InputStream as InputStream
 from wispernext.audio.devices import InputDevice, build_stable_id, infer_connection_kind
+from wispernext.audio.portaudio_runtime import PortAudioRuntime, shared_runtime
 
 FrameCallback = Callable[[bytes, int, str | None], bool]
-
-
-class InputStream(Protocol):
-    def start(self) -> None: ...
-    def stop(self) -> None: ...
-    def close(self) -> None: ...
 
 
 class AudioBackend(Protocol):
@@ -32,8 +28,12 @@ class AudioBackend(Protocol):
 class SoundDeviceBackend:
     """PortAudio adapter that never requests audio-configuration mutation."""
 
+    def __init__(self, runtime: PortAudioRuntime | None = None) -> None:
+        self._runtime = runtime if runtime is not None else shared_runtime
+
     def enumerate_input_devices(self) -> tuple[InputDevice, ...]:
         """Read metadata only; this method creates zero streams."""
+        self._runtime.refresh()
         host_apis: Any = sounddevice.query_hostapis()
         devices: Any = sounddevice.query_devices()
         results: list[InputDevice] = []
@@ -43,6 +43,10 @@ class SoundDeviceBackend:
                 continue
             name = str(metadata["name"])
             host_api = str(host_apis[int(metadata["hostapi"])]["name"])
+            # WASAPI enumerates active Windows endpoints. MME/DirectSound duplicate
+            # them; WDM-KS can expose disconnected driver pins and old Bluetooth inputs.
+            if host_api != "Windows WASAPI":
+                continue
             sample_rate = round(float(metadata["default_samplerate"]))
             results.append(
                 InputDevice(
@@ -58,10 +62,13 @@ class SoundDeviceBackend:
         return tuple(results)
 
     def default_input_runtime_index(self) -> int | None:
-        """Return PortAudio's current default input index without changing it."""
-        defaults: Any = sounddevice.default.device
-        index = int(defaults[0])
-        return index if index >= 0 else None
+        """Use the WASAPI default, whose index belongs to the filtered catalog."""
+        host_apis: Any = sounddevice.query_hostapis()
+        for host_api in host_apis:
+            if host_api["name"] == "Windows WASAPI":
+                index = int(host_api["default_input_device"])
+                return index if index >= 0 else None
+        return None
 
     def create_input_stream(
         self,
@@ -75,12 +82,13 @@ class SoundDeviceBackend:
             if not keep_running:
                 raise sounddevice.CallbackStop
 
-        stream: InputStream = sounddevice.RawInputStream(
-            samplerate=sample_rate,
-            blocksize=0,
-            device=runtime_index,
-            channels=1,
-            dtype="float32",
-            callback=on_frame,
+        return self._runtime.open_stream(
+            lambda: sounddevice.RawInputStream(
+                samplerate=sample_rate,
+                blocksize=0,
+                device=runtime_index,
+                channels=1,
+                dtype="float32",
+                callback=on_frame,
+            )
         )
-        return stream

@@ -1,5 +1,127 @@
 # Implementation Status
 
+## Current microphones and private publication boundary — 2026-11-26
+
+- Root cause: raw PortAudio inputs included duplicate MME/DirectSound representations
+  plus WDM-KS driver pins for disconnected hardware. The Windows catalog now accepts
+  only WASAPI capture endpoints, enumerated by PortAudio as `DEVICE_STATE_ACTIVE`.
+- Refresh rebuilds PortAudio's cached device snapshot through sounddevice's existing
+  initialization wrappers. A shared runtime lease rejects refresh until capture closes;
+  the controller tells users to stop recording first. No probe streams or Windows setting
+  changes are used. A failed initialize can recover on a later refresh without an extra
+  terminate; a failed close retains the guard.
+- Default selection reads WASAPI's default input index, avoiding an MME index that is
+  absent from the filtered catalog. Existing WASAPI preferences remain stable. Legacy
+  manual selections require explicit reselection; no guessed cross-interface fallback.
+- Removed disconnected saved entries from selectable UI options; an unavailable
+  placeholder retains the preference until the user explicitly selects another policy.
+- Two live metadata-only worker refreshes succeeded on Windows, with one active input
+  and one matching WASAPI default, opening no capture streams. Actual plug/unplug and
+  native microphone capture were not exercised; hotplug/lease behavior has regression tests.
+- Private voice/reference/transcript files stay outside Git. Added an ignore rule for
+  evaluation artifact directories; published notes contain sanitized findings, no owner
+  quotations. The pre-push review checks staged paths, credential patterns and overlap
+  against the retained private transcripts.
+- Final local quality gates: Ruff format/lint, mypy, import smoke, and 521 non-hardware
+  tests passed on Python 3.12 and 3.13; one hardware test excluded per interpreter.
+- Compatibility limit: refresh uses sounddevice's private initialization wrappers,
+  isolated in `audio/portaudio_runtime.py`; verify them when upgrading sounddevice.
+  Identical metadata for genuinely separate endpoints is still treated as ambiguous.
+
+## Selectable desktop ElevenLabs transcription — 2026-11-26
+
+- Added a saved Groq Whisper / ElevenLabs Scribe selector in Settings, localized in
+  all three interface languages. Schema 7 migrates existing preferences to Groq;
+  in-flight recordings retain their starting provider and switch on the next recording.
+- Audio routing resolves only the selected provider's separate key. Scribe uses
+  `scribe_v3`, existing httpx, bounded timeouts, no redirects, no automatic retries,
+  and no silent fallback. Groq formatting/translation remains independent.
+- Missing key, authentication, Speech to Text permission, quota and timeout failures
+  surface actionable messages; recoverable errors appear in the tray and persist on
+  the floating button until the next recording. No provider body or secret is shown.
+- Added a hidden-input key configuration script, setup/permissions guide and sanitized
+  comparison findings in [ELEVENLABS.md](ELEVENLABS.md). Personal audio/transcripts stay
+  outside Git. The owner confirmed Scribe was correct on the meaning-critical fragment;
+  this does not establish full-recording WER or universal superiority.
+- A live request through the composed desktop transcription router succeeded using the
+  owner's retained 90.84-second recording: Scribe, valid audio, 4.630 seconds end to end.
+  No formatting, translation, clipboard writes or automatic paste ran in this smoke test.
+- Previewed Ukrainian settings with actual Segoe UI font; fixed horizontal overflow from
+  long microphone names. The preview used an isolated offscreen dialog and did not alter
+  the owner's running application or saved settings.
+- Quality gates: Ruff format/lint, mypy including both new scripts, import smoke and
+  515 non-hardware tests passed on Python 3.12 and 3.13 (one hardware test excluded).
+- Limits: live microphone capture and the complete native UI recording-to-paste flow
+  were not retested in this change. Restart the running desktop application to load it.
+  Groq remains selected until the owner explicitly saves ElevenLabs in Settings.
+
+## First completed paired owner-recording test — 2026-11-26
+
+- After the owner enabled the key's Speech to Text permission, Scribe completed against
+  the retained identical WAV. The earlier Groq result was reused without another upload.
+- Sample length 90.8373 seconds: Whisper 2.875 seconds / 128 normalized word tokens;
+  Scribe v3 3.908 seconds / 130 word tokens. These are single-request observations.
+- Outputs differ in wording, punctuation and a meaning-critical negation. The owner
+  confirmed Scribe's variant on that fragment: Whisper introduced an incorrect negation
+  that reversed the intended meaning. The full reference transcript is not verified,
+  so overall WER remains unknown. Do not infer accuracy from word count or fluency alone.
+- Full transcripts, selected differences, hashes and results remain in the private local
+  evaluation directory outside Git. Normal desktop provider selection remains unchanged.
+
+## First owner-recording attempt — 2026-11-26
+
+- Prepared identical mono PCM16/48 kHz WAV bytes from the selected 90.84-second M4A.
+  Groq Whisper completed in 2.875 seconds, producing 128 normalized word tokens.
+- ElevenLabs Scribe returned HTTP 401 with `missing_permissions` for `speech_to_text`.
+  The local key exists and passed general onboarding verification, but that does not
+  establish permission for the transcription endpoint. No Scribe transcript was obtained.
+- Fixed the adapter to categorize HTTP 401 `missing_permissions` as permission denied,
+  while retaining authentication errors for other 401 responses. Added regression coverage.
+- Paired quality and WER remain unknown. Audio and transcript artifacts are private,
+  outside Git. Resume only Scribe after its key receives Speech to Text permission.
+- Checks for the permission mapping: 14 relevant tests, Ruff format/lint, and mypy passed.
+
+## Paired Ukrainian ASR evaluation preparation — 2026-11-26
+
+- Added a separate, explicit Groq Whisper/Scribe v3 comparison tool. It uploads identical
+  selected WAV bytes with Ukrainian language hints, retains Whisper's current prompt and
+  segment filters, and performs no downstream formatting or translation.
+- Normal desktop composition, provider selection, settings, and Groq text processing were
+  not changed for this experiment. The existing uncommitted translation retry fix is preserved.
+- New provider adapter uses existing httpx, bounded timeouts, typed privacy-safe failures,
+  no redirects and no automatic request retries. No paid Scribe add-ons are requested.
+- Dataset validation caps the evaluation at ten clips / 600 seconds; execution is opt-in
+  via `--run`, stops after the first failed request, and saves private results outside Git.
+- Results contain raw reference/transcript text only in the private evaluation artifact,
+  plus normalized WER, word counts, audio SHA-256 and full request elapsed time. Normal
+  diagnostic logs remain free of transcript/audio content.
+- Added a hidden-input local key setup script for `WisperNext/ElevenLabsApiKey` in Windows
+  Credential Manager. No key was found during the presence-only check.
+- Ruff format/lint, mypy (src and both scripts), and 500 non-hardware tests passed on
+  Python 3.12 and 3.13; one hardware test excluded on each. No live ElevenLabs request
+  or quality comparison was performed: the key and owner-selected reference recordings
+  are still required. See [ASR_COMPARISON.md](ASR_COMPARISON.md).
+
+## Translation metadata and corrective retries — 2026-11-26
+
+- Live synthetic reproduction: Groq returned a correct English translation with `language: uk`.
+  The validator rejected the metadata. The response schema previously allowed every language
+  even when the target was fixed.
+- Fixed target requests now constrain the schema's language enum to that target. Automatic
+  same-language formatting still allows the configured language set. This does not replace
+  semantic validation of the text.
+- A validation retry now receives the bounded rejection category and corrective instructions
+  while using the original transcript. The two-attempt cap and original-text fallback remain.
+- With explicit permission, made six live synthetic requests with SDK retries disabled: two
+  baseline requests (one metadata failure reproduced), three successful post-change translations,
+  and one successful live correction after a simulated first-attempt time mismatch. The latter
+  used the application service retry path and changed 11:30 back to the source's 10:30.
+- No real dictation, clipboard text, audio, or credentials were printed or sent for these tests.
+- Local checks: 487 non-hardware tests passed on each Python 3.12 and 3.13; Ruff lint,
+  format check, mypy, and `git diff --check` passed.
+- The running desktop process needs a restart to load these source changes. The current saved
+  output language was Ukrainian when inspected; select English for the final text after restart.
+
 ## Translation failure and floating-button recovery — 2026-11-22
 
 - Failed translation now keeps the original in the clipboard without automatically pasting

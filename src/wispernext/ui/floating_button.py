@@ -148,6 +148,9 @@ class FloatingMicrophoneButton(QWidget):
         self._update_accessibility()
         self.update()
 
+        if snapshot.state is ApplicationState.RECOVERABLE_ERROR and snapshot.last_error is not None:
+            self.show_notice(snapshot.last_error.user_message, persistent=True)
+
     def show_notice(self, message: str, *, persistent: bool = False) -> None:
         if persistent:
             self._persistent_notice = message

@@ -8,10 +8,48 @@ from PySide6.QtWidgets import QApplication, QComboBox, QDialogButtonBox
 
 from wispernext.audio.devices import ConnectionKind, InputDevice
 from wispernext.domain import MicrophoneSelectionMode
-from wispernext.infrastructure.config import InterfaceLanguage, LanguageCode, Settings
+from wispernext.infrastructure.config import (
+    InterfaceLanguage,
+    LanguageCode,
+    Settings,
+    TranscriptionProvider,
+)
 from wispernext.ui.settings_dialog import SettingsDialog, language_options
 
 DEVICE = InputDevice(2, "stable-usb", "USB Mic", "WASAPI", 48_000, 1, ConnectionKind.USB)
+
+
+@pytest.mark.parametrize("language", list(InterfaceLanguage))
+def test_provider_switch_preserves_language_and_other_settings(language) -> None:
+    application()
+    saved: list[Settings] = []
+    original = Settings(
+        input_language=LanguageCode.UKRAINIAN, output_language=LanguageCode.ENGLISH, auto_paste=True
+    )
+    dialog = SettingsDialog(
+        original,
+        interface_language=language,
+        refresh_callback=lambda: None,
+        save_callback=saved.append,
+    )
+    combo = dialog.findChild(QComboBox, "transcription_provider")
+    assert combo is not None and combo.currentData() == "groq"
+    combo.setCurrentIndex(combo.findData("elevenlabs"))
+    dialog.load_microphones((DEVICE,))
+    buttons = dialog.findChild(QDialogButtonBox)
+    assert buttons is not None
+    buttons.button(QDialogButtonBox.StandardButton.Save).click()
+    assert saved[0].transcription_provider is TranscriptionProvider.ELEVENLABS
+    assert saved[0].input_language is LanguageCode.UKRAINIAN
+    assert saved[0].output_language is LanguageCode.ENGLISH
+    assert saved[0].auto_paste
+    reopened = SettingsDialog(
+        saved[0],
+        interface_language=language,
+        refresh_callback=lambda: None,
+        save_callback=lambda _: None,
+    )
+    assert reopened.draft_settings() == saved[0]
 
 
 @pytest.mark.parametrize("value,expected", [("F9", "F9"), ("ctrl+alt+r", "Ctrl+Alt+R")])
@@ -151,6 +189,12 @@ def test_disconnected_manual_microphone_survives_refresh_and_save() -> None:
     draft = dialog.draft_settings()
     assert draft.selected_microphone_id == "disconnected-mic"
     assert draft.microphone_selection_mode is MicrophoneSelectionMode.MANUAL
+    microphone = dialog.findChildren(QComboBox)[1]
+    assert microphone.findData("disconnected-mic") == -1
+    assert microphone.count() == 2  # System-default policy plus the one active input.
+    assert microphone.currentIndex() == -1
+    microphone.setCurrentIndex(microphone.findData(DEVICE.stable_id))
+    assert dialog.draft_settings().selected_microphone_id == DEVICE.stable_id
 
 
 def test_refresh_preserves_unsaved_user_microphone_choice() -> None:

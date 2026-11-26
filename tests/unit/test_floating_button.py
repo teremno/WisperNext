@@ -6,7 +6,7 @@ from PySide6.QtCore import QPoint, Qt
 from PySide6.QtGui import QContextMenuEvent
 from PySide6.QtWidgets import QApplication
 
-from wispernext.domain import ApplicationState, StateSnapshot
+from wispernext.domain import AppError, ApplicationState, ErrorCode, StateSnapshot
 from wispernext.infrastructure.config import InterfaceLanguage
 from wispernext.ui.floating_button import (
     ButtonRecoveryReason,
@@ -46,6 +46,21 @@ class FakeNativeWindow:
 
 def application() -> QApplication:
     return QApplication.instance() or QApplication([])
+
+
+def test_provider_error_keeps_actionable_notice_until_next_recording() -> None:
+    application()
+    button = FloatingMicrophoneButton(
+        toggle_callback=lambda: None, position_callback=lambda x, y: None
+    )
+    error = AppError(ErrorCode.PERMISSION_DENIED, "ElevenLabs: Speech to Text", True)
+    button.render_snapshot(StateSnapshot(ApplicationState.RECOVERABLE_ERROR, 2, error))
+    assert button.toolTip() == error.user_message
+    assert button.accessibleDescription() == error.user_message
+    button.render_snapshot(StateSnapshot(ApplicationState.IDLE, 3, error))
+    assert button.toolTip() == error.user_message
+    button.render_snapshot(StateSnapshot(ApplicationState.OPENING_AUDIO, 4, error))
+    assert button.toolTip() != error.user_message
 
 
 def test_every_application_state_maps_to_an_explicit_visual_shape() -> None:

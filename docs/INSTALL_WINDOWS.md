@@ -82,6 +82,29 @@ Remove-Item Env:WISPER_GROQ_API_KEY
 
 The key is stored in Windows Credential Manager, not in application settings or diagnostic logs.
 
+Optional ElevenLabs recognition uses a separate key with **Speech to Text → Access**.
+See the [ElevenLabs setup guide](ELEVENLABS.md). Formatting and translation still use Groq.
+
+## Available microphones
+
+Settings shows active Windows WASAPI input endpoints. Other audio interfaces can expose
+duplicate aliases and disconnected driver entries; these are excluded. An active virtual
+input still counts as an available Windows endpoint.
+
+Use **Refresh list** after connecting or disconnecting a microphone. Finish recording
+first: refreshing cannot restart the audio runtime while a capture stream is owned.
+The next recording also refreshes device metadata. Refresh never opens a test recording
+or changes Windows audio settings.
+
+If a saved manual microphone disappears, its unavailable status appears as a placeholder,
+not a selectable device. The preference is retained until you explicitly choose an available
+microphone or the system-default policy. A manual preference saved through an older MME,
+DirectSound or WDM-KS entry must be reselected from the current list after this update.
+
+WASAPI active means Windows reports the endpoint as present and enabled; it does not prove
+microphone permissions or signal quality. Capture errors and audio validation remain in place.
+See [Microsoft's endpoint-state definition](https://learn.microsoft.com/en-us/windows/win32/coreaudio/device-state-xxx-constants).
+
 ## Launch WisperNext
 
 ```powershell

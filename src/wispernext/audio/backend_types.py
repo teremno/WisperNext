@@ -1,0 +1,9 @@
+"""Small audio ports shared by capture and PortAudio runtime ownership."""
+
+from typing import Protocol
+
+
+class InputStream(Protocol):
+    def start(self) -> None: ...
+    def stop(self) -> None: ...
+    def close(self) -> None: ...

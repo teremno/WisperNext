@@ -73,7 +73,7 @@ def test_invalid_audio_causes_zero_secret_reads_and_zero_provider_calls(
 ) -> None:
     transport = FakeTransport()
     factory = FakeFactory(transport)
-    service = TranscriptionService(EnvironmentSecretProvider({}), factory)
+    service = TranscriptionService(EnvironmentSecretProvider({}).get_groq_api_key, factory)
 
     result = service.transcribe(audio, model="whisper-large-v3-turbo", language=None)
 
@@ -85,7 +85,7 @@ def test_invalid_audio_causes_zero_secret_reads_and_zero_provider_calls(
 
 def test_missing_key_causes_zero_provider_calls() -> None:
     factory = FakeFactory(FakeTransport())
-    service = TranscriptionService(EnvironmentSecretProvider({}), factory)
+    service = TranscriptionService(EnvironmentSecretProvider({}).get_groq_api_key, factory)
 
     result = service.transcribe(valid_audio(), model="whisper-large-v3-turbo", language=None)
 
@@ -97,7 +97,7 @@ def test_valid_audio_is_encoded_and_transcribed_once() -> None:
     transport = FakeTransport(text="  Привіт  ")
     factory = FakeFactory(transport)
     service = TranscriptionService(
-        EnvironmentSecretProvider({"WISPER_GROQ_API_KEY": "secret"}), factory
+        EnvironmentSecretProvider({"WISPER_GROQ_API_KEY": "secret"}).get_groq_api_key, factory
     )
 
     result = service.transcribe(
@@ -126,7 +126,8 @@ def wav_sample_rate(wav_bytes: bytes) -> int:
 def test_audio_that_fits_the_upload_limit_keeps_its_native_rate() -> None:
     transport = FakeTransport()
     service = TranscriptionService(
-        EnvironmentSecretProvider({"WISPER_GROQ_API_KEY": "secret"}), FakeFactory(transport)
+        EnvironmentSecretProvider({"WISPER_GROQ_API_KEY": "secret"}).get_groq_api_key,
+        FakeFactory(transport),
     )
 
     service.transcribe(valid_audio(), model="model", language=None)
@@ -141,7 +142,8 @@ def test_audio_over_the_upload_limit_is_resampled_for_the_provider(
     monkeypatch.setattr("wispernext.application.transcription.MAX_NATIVE_UPLOAD_BYTES", 1_000)
     transport = FakeTransport()
     service = TranscriptionService(
-        EnvironmentSecretProvider({"WISPER_GROQ_API_KEY": "secret"}), FakeFactory(transport)
+        EnvironmentSecretProvider({"WISPER_GROQ_API_KEY": "secret"}).get_groq_api_key,
+        FakeFactory(transport),
     )
 
     service.transcribe(valid_audio(), model="model", language=None)
@@ -153,7 +155,7 @@ def test_audio_over_the_upload_limit_is_resampled_for_the_provider(
 def test_provider_failures_are_mapped_without_provider_messages(code: ProviderFailureCode) -> None:
     factory = FakeFactory(FakeTransport(failure=code))
     service = TranscriptionService(
-        EnvironmentSecretProvider({"WISPER_GROQ_API_KEY": "secret"}), factory
+        EnvironmentSecretProvider({"WISPER_GROQ_API_KEY": "secret"}).get_groq_api_key, factory
     )
 
     result = service.transcribe(valid_audio(), model="model", language=None)
@@ -166,7 +168,7 @@ def test_provider_failures_are_mapped_without_provider_messages(code: ProviderFa
 def test_empty_provider_response_is_not_reported_as_success() -> None:
     factory = FakeFactory(FakeTransport(text="  "))
     service = TranscriptionService(
-        EnvironmentSecretProvider({"WISPER_GROQ_API_KEY": "secret"}), factory
+        EnvironmentSecretProvider({"WISPER_GROQ_API_KEY": "secret"}).get_groq_api_key, factory
     )
 
     result = service.transcribe(valid_audio(), model="model", language=None)

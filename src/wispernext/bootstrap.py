@@ -13,13 +13,16 @@ from wispernext.application import (
     TextProcessingService,
     TranscriptionService,
 )
+from wispernext.application.transcription_routing import TranscriptionRouter
 from wispernext.audio.backend import SoundDeviceBackend
 from wispernext.audio.catalog import MicrophoneCatalogService
 from wispernext.audio.session import AudioSessionService
 from wispernext.domain import ApplicationStateMachine
+from wispernext.elevenlabs.transcription import ElevenLabsTranscriptionTransportFactory
 from wispernext.groq import GroqTextProcessingTransportFactory, GroqTranscriptionTransportFactory
 from wispernext.infrastructure.config import JsonSettingsStore
 from wispernext.infrastructure.diagnostics import RotatingDiagnosticJournal
+from wispernext.infrastructure.elevenlabs_credentials import get_elevenlabs_key
 from wispernext.infrastructure.paths import UserPaths
 from wispernext.infrastructure.secrets import (
     ChainedSecretProvider,
@@ -40,7 +43,7 @@ class ApplicationServices:
     audio_session: AudioSessionService
     settings_store: JsonSettingsStore
     secret_provider: SecretProvider
-    transcription: TranscriptionService
+    transcription: TranscriptionRouter
     text_processing: TextProcessingService
     clipboard_delivery: ClipboardDeliveryService
     auto_paste: AutoPasteService
@@ -74,9 +77,16 @@ def build_application_services(
         audio_session=AudioSessionService(audio_backend),
         settings_store=JsonSettingsStore(resolved_path),
         secret_provider=secret_provider,
-        transcription=TranscriptionService(
-            secret_provider,
-            GroqTranscriptionTransportFactory(),
+        transcription=TranscriptionRouter(
+            TranscriptionService(
+                secret_provider.get_groq_api_key, GroqTranscriptionTransportFactory()
+            ),
+            TranscriptionService(
+                lambda: get_elevenlabs_key(
+                    WindowsCredentialStore() if environ is None else None, environ
+                ),
+                ElevenLabsTranscriptionTransportFactory(),
+            ),
         ),
         text_processing=TextProcessingService(
             secret_provider,

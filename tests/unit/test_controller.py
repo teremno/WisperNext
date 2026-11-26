@@ -1,6 +1,8 @@
 from collections.abc import Callable
 from dataclasses import replace
 
+import pytest
+
 from wispernext.application import (
     ClipboardDeliveryResult,
     ClipboardDeliveryStatus,
@@ -9,6 +11,7 @@ from wispernext.application import (
     FocusContext,
     TextProcessingFailureCode,
     TextProcessingResult,
+    TranscriptionFailureCode,
     TranscriptionResult,
 )
 from wispernext.application.delivery import AutoPasteResult, AutoPasteStatus
@@ -21,7 +24,12 @@ from wispernext.audio.devices import (
 )
 from wispernext.audio.signal import CapturedAudio, validate_audio
 from wispernext.domain import ApplicationState, ApplicationStateMachine
-from wispernext.infrastructure.config import LanguageCode, Settings, SettingsLoadResult
+from wispernext.infrastructure.config import (
+    LanguageCode,
+    Settings,
+    SettingsLoadResult,
+    TranscriptionProvider,
+)
 
 
 class ImmediateScheduler:
@@ -98,12 +106,14 @@ class FakeTranscription:
     def __init__(self) -> None:
         self.call_count = 0
         self.languages: list[object] = []
+        self.providers: list[TranscriptionProvider] = []
 
     def transcribe(
-        self, audio: CapturedAudio, *, model: str, language: object
+        self, audio: CapturedAudio, *, model: str, language: object, provider: TranscriptionProvider
     ) -> TranscriptionResult:
         self.call_count += 1
         self.languages.append(language)
+        self.providers.append(provider)
         return TranscriptionResult("recognized", None, validate_audio(audio))
 
 
@@ -266,13 +276,15 @@ def test_invalid_audio_stops_before_groq_and_enters_recoverable_error() -> None:
     assert clipboard.texts == []
 
 
-def test_translated_text_is_delivered_after_processing_state() -> None:
+@pytest.mark.parametrize("provider", list(TranscriptionProvider))
+def test_translated_text_is_delivered_after_processing_state(provider) -> None:
     processor = FakeTextProcessing(TextProcessingResult("Hello.", True, False))
-    controller, machine, _audio, _transcription, clipboard, *_rest = build_controller(
+    controller, machine, _audio, transcription, clipboard, *_rest = build_controller(
         scheduler=ImmediateScheduler(),
         settings=Settings(
             input_language=LanguageCode.UKRAINIAN,
             output_language=LanguageCode.ENGLISH,
+            transcription_provider=provider,
         ),
         text_processing=processor,
     )
@@ -283,6 +295,7 @@ def test_translated_text_is_delivered_after_processing_state() -> None:
 
     assert machine.snapshot().state is ApplicationState.IDLE
     assert processor.call_count == 1
+    assert transcription.providers == [provider]
     assert clipboard.texts == ["Hello."]
 
 
@@ -302,6 +315,31 @@ def test_auto_paste_rejection_surfaces_notice_after_clipboard_delivery() -> None
     assert machine.snapshot().state is ApplicationState.IDLE
     assert clipboard.texts == ["recognized"]
     assert notices == ["notice.paste.input_rejected"]
+
+
+def test_scribe_permission_failure_is_actionable_and_never_delivers_text(monkeypatch) -> None:
+    processor = FakeTextProcessing()
+    controller, machine, _, transcription, clipboard, *_ = build_controller(
+        scheduler=ImmediateScheduler(),
+        text_processing=processor,
+        settings=Settings(transcription_provider=TranscriptionProvider.ELEVENLABS),
+    )
+    monkeypatch.setattr(
+        transcription,
+        "transcribe",
+        lambda audio, **kwargs: TranscriptionResult(
+            None, TranscriptionFailureCode.PERMISSION_DENIED, validate_audio(audio)
+        ),
+    )
+    controller.start()
+    controller.toggle_recording()
+    controller.toggle_recording()
+    snapshot = machine.snapshot()
+    assert snapshot.state is ApplicationState.RECOVERABLE_ERROR
+    assert snapshot.last_error is not None
+    assert "speech_to_text" in snapshot.last_error.user_message
+    assert processor.call_count == 0
+    assert clipboard.texts == []
 
 
 def test_processing_failure_delivers_raw_transcript_and_surfaces_fallback() -> None:
@@ -437,6 +475,18 @@ def test_settings_update_is_persisted_and_used_as_current_snapshot() -> None:
     assert controller.current_settings() == updated
 
 
+def test_microphone_refresh_during_capture_is_rejected_without_stopping_it() -> None:
+    controller, machine, audio, *_ = build_controller(scheduler=ImmediateScheduler())
+    controller.start()
+    controller.toggle_recording()
+    loaded, errors = [], []
+    controller.request_microphones(loaded.append, errors.append)
+    assert loaded == []
+    assert errors == ["notice.microphones_recording"]
+    assert machine.snapshot().state is ApplicationState.RECORDING
+    assert audio.stop_count == 0
+
+
 def test_microphone_refresh_returns_metadata_without_opening_audio() -> None:
     controller, _machine, audio, *_rest = build_controller(scheduler=ImmediateScheduler())
     loaded: list[tuple[InputDevice, ...]] = []
@@ -465,7 +515,12 @@ def test_recording_uses_configured_duration_and_keeps_its_settings_until_deliver
     controller.start()
     controller.toggle_recording()
     controller.update_settings(
-        replace(initial, max_recording_seconds=5, input_language=LanguageCode.GERMAN),
+        replace(
+            initial,
+            max_recording_seconds=5,
+            input_language=LanguageCode.GERMAN,
+            transcription_provider=TranscriptionProvider.ELEVENLABS,
+        ),
         lambda _: None,
         lambda _: None,
     )
@@ -474,7 +529,11 @@ def test_recording_uses_configured_duration_and_keeps_its_settings_until_deliver
     assert controller.current_settings().max_recording_seconds == 5
     controller.toggle_recording()
     assert transcription.languages == [LanguageCode.UKRAINIAN]
+    assert transcription.providers == [TranscriptionProvider.GROQ]
     assert machine.snapshot().state is ApplicationState.IDLE
+    controller.toggle_recording()
+    controller.toggle_recording()
+    assert transcription.providers == [TranscriptionProvider.GROQ, TranscriptionProvider.ELEVENLABS]
 
 
 def test_time_limit_uses_normal_stop_flow_once() -> None:
@@ -510,10 +569,10 @@ def test_shutdown_during_transcription_prevents_formatting_and_delivery() -> Non
     original_transcribe = transcription.transcribe
 
     def shut_down_during_call(
-        audio: CapturedAudio, *, model: str, language: object
+        audio: CapturedAudio, *, model: str, language: object, provider: TranscriptionProvider
     ) -> TranscriptionResult:
         controller.shutdown()
-        return original_transcribe(audio, model=model, language=language)
+        return original_transcribe(audio, model=model, language=language, provider=provider)
 
     transcription.transcribe = shut_down_during_call  # type: ignore[method-assign]
     controller.toggle_recording()

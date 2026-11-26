@@ -20,6 +20,7 @@ from wispernext.application.text_processing import (
     ProviderTextResult,
     TextProcessingMode,
     TextProcessingProviderError,
+    TextValidationFailure,
 )
 from wispernext.application.transcription import ProviderFailureCode
 from wispernext.groq.text_prompts import (
@@ -49,13 +50,14 @@ class GroqTextProcessingTransport:
         model: str,
         mode: TextProcessingMode,
         target_language: LanguageCode | None,
+        retry_reason: TextValidationFailure | None = None,
     ) -> ProviderTextResult:
-        messages = _messages(transcript, mode, target_language)
+        messages = _messages(transcript, mode, target_language, retry_reason)
         try:
             response = self._client.chat.completions.create(
                 model=model,
                 messages=messages,
-                response_format=_response_format(),
+                response_format=_response_format(target_language),
                 reasoning_effort="low",
                 temperature=0.1,
                 max_completion_tokens=_output_token_cap(transcript),
@@ -104,6 +106,7 @@ def _messages(
     transcript: str,
     mode: TextProcessingMode,
     target_language: LanguageCode | None,
+    retry_reason: TextValidationFailure | None = None,
 ) -> list[ChatCompletionMessageParam]:
     if mode is TextProcessingMode.TRANSLATE:
         if target_language is None:
@@ -120,14 +123,37 @@ def _messages(
         "final text. Do not use Markdown or commentary."
     )
     payload = json.dumps({"transcript": transcript}, ensure_ascii=False)
+    if target_language is not None:
+        system += f" The JSON language field must be exactly '{target_language.value}'."
+    if retry_reason is not None:
+        hints = {
+            TextValidationFailure.LANGUAGE: "Use the target language for text and metadata.",
+            TextValidationFailure.LITERALS: (
+                "Copy every numeric literal, date, time, URL and email exactly from the source. "
+                "Preserve all questions and at least the same number of question marks."
+            ),
+            TextValidationFailure.WRAPPER: "Return the text without a preface or Markdown wrapper.",
+            TextValidationFailure.UNCHANGED: "Translate the source instead of copying it.",
+            TextValidationFailure.SOURCE_CHARACTERS: "Use the target language throughout.",
+            TextValidationFailure.LENGTH: "Translate everything without omission or padding.",
+            TextValidationFailure.WORDING: "Preserve the speaker's wording and meaning.",
+        }
+        system += (
+            f" A previous attempt failed validation ({retry_reason.value}). "
+            f"{hints[retry_reason]} Generate a corrected complete result from the original."
+        )
     return [
         {"role": "system", "content": system},
         {"role": "user", "content": payload},
     ]
 
 
-def _response_format() -> ResponseFormat:
-    codes = [language.value for language in LanguageCode]
+def _response_format(target_language: LanguageCode | None = None) -> ResponseFormat:
+    codes = (
+        [target_language.value]
+        if target_language
+        else [language.value for language in LanguageCode]
+    )
     return {
         "type": "json_schema",
         "json_schema": {

@@ -28,6 +28,12 @@ _ENGLISH: Final[dict[str, str]] = {
     "settings.refresh": "Refresh list",
     "settings.refresh_accessible": "Refresh microphone list",
     "settings.language_group": "LANGUAGE AND TEXT",
+    "settings.transcription_provider": "Speech recognition:",
+    "settings.transcription_help": (
+        "Audio goes to the selected provider. Formatting and translation use Groq. "
+        "ElevenLabs requires its own API key and may charge for audio."
+    ),
+    "notice.microphones_recording": "Stop recording before refreshing the microphone list.",
     "settings.input_language": "I speak:",
     "settings.output_language": "Final text:",
     "settings.input_accessible": "Spoken language",
@@ -104,6 +110,12 @@ _UKRAINIAN: Final[dict[str, str]] = {
     "settings.refresh": "Оновити список",
     "settings.refresh_accessible": "Оновити список мікрофонів",
     "settings.language_group": "МОВА І ТЕКСТ",
+    "settings.transcription_provider": "Розпізнавання мовлення:",
+    "settings.transcription_help": (
+        "Аудіо отримує вибраний сервіс. Форматування й переклад виконує Groq. "
+        "ElevenLabs потребує окремого API key і може стягувати плату за аудіо."
+    ),
+    "notice.microphones_recording": "Зупини запис перед оновленням списку мікрофонів.",
     "settings.input_language": "Я говорю:",
     "settings.output_language": "Готовий текст:",
     "settings.input_accessible": "Мова мовлення",
@@ -182,6 +194,12 @@ _RUSSIAN: Final[dict[str, str]] = {
     "settings.refresh": "Обновить список",
     "settings.refresh_accessible": "Обновить список микрофонов",
     "settings.language_group": "ЯЗЫК И ТЕКСТ",
+    "notice.microphones_recording": "Останови запись перед обновлением списка микрофонов.",
+    "settings.transcription_provider": "Распознавание речи:",
+    "settings.transcription_help": (
+        "Аудио получает выбранный сервис. Форматирование и перевод выполняет Groq. "
+        "ElevenLabs требует отдельный API key и может взимать плату за аудио."
+    ),
     "settings.input_language": "Я говорю:",
     "settings.output_language": "Готовый текст:",
     "settings.input_accessible": "Язык речи",

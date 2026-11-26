@@ -70,6 +70,7 @@ class TextProcessingTransport(Protocol):
         model: str,
         mode: TextProcessingMode,
         target_language: LanguageCode | None,
+        retry_reason: TextValidationFailure | None = None,
     ) -> ProviderTextResult: ...
 
 
@@ -159,6 +160,7 @@ class TextProcessingService:
         # formatting answer is not, because the model tends to repeat the same edit.
         max_attempts = 2
         retry_unsafe = mode is TextProcessingMode.TRANSLATE
+        retry_reason: TextValidationFailure | None = None
         for attempt in range(1, max_attempts + 1):
             try:
                 response = transport.process(
@@ -166,6 +168,7 @@ class TextProcessingService:
                     model=model,
                     mode=mode,
                     target_language=output_language or input_language,
+                    retry_reason=retry_reason,
                 )
             except TextProcessingProviderError as exc:
                 if exc.code is ProviderFailureCode.INVALID_OUTPUT and attempt < max_attempts:
@@ -199,6 +202,7 @@ class TextProcessingService:
                 return _fallback(
                     transcript, failure, attempts=attempt, validation_failure=validation_failure
                 )
+            retry_reason = validation_failure
         raise AssertionError("Text processing attempt loop must return.")
 
 

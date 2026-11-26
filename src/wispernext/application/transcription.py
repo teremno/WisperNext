@@ -1,5 +1,6 @@
 """Validated transcription use case with no provider-specific details."""
 
+from collections.abc import Callable
 from contextlib import closing
 from dataclasses import dataclass
 from enum import StrEnum
@@ -15,7 +16,7 @@ from wispernext.audio.signal import (
 )
 from wispernext.audio.wav import encode_pcm16_wav
 from wispernext.infrastructure.config import LanguageCode
-from wispernext.infrastructure.secrets import SecretProvider, SecretValue
+from wispernext.infrastructure.secrets import SecretValue
 
 TRANSCRIPTION_SAMPLE_RATE = 16_000
 # Groq resamples with a proper anti-aliasing filter, so native audio is sent while it
@@ -84,10 +85,10 @@ class TranscriptionService:
 
     def __init__(
         self,
-        secret_provider: SecretProvider,
+        get_api_key: Callable[[], SecretValue | None],
         transport_factory: TranscriptionTransportFactory,
     ) -> None:
-        self._secret_provider = secret_provider
+        self._get_api_key = get_api_key
         self._transport_factory = transport_factory
 
     def transcribe(
@@ -102,7 +103,7 @@ class TranscriptionService:
             return TranscriptionResult(None, TranscriptionFailureCode.INVALID_AUDIO, validation)
 
         try:
-            api_key = self._secret_provider.get_groq_api_key()
+            api_key = self._get_api_key()
             if api_key is None:
                 return TranscriptionResult(
                     None, TranscriptionFailureCode.MISSING_API_KEY, validation
