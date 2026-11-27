@@ -445,6 +445,39 @@ def _transcription_error(
     failure: TranscriptionFailureCode | None,
     provider: TranscriptionProvider = TranscriptionProvider.GROQ,
 ) -> AppError:
+    if provider is TranscriptionProvider.ASSEMBLYAI:
+        messages: dict[TranscriptionFailureCode | None, str] = {
+            TranscriptionFailureCode.MISSING_API_KEY: (
+                "AssemblyAI: збережіть ключ у Windows Credential Manager "
+                "як WisperNext/AssemblyAIApiKey."
+            ),
+            TranscriptionFailureCode.AUTHENTICATION: (
+                "AssemblyAI відхилив API key. Перевірте збережений ключ."
+            ),
+            TranscriptionFailureCode.PERMISSION_DENIED: (
+                "AssemblyAI: перевірте доступ ключа до розпізнавання аудіо."
+            ),
+            TranscriptionFailureCode.RATE_LIMITED: (
+                "AssemblyAI: перевірте квоту та баланс або повторіть пізніше."
+            ),
+            TranscriptionFailureCode.TIMEOUT: (
+                "AssemblyAI не відповів вчасно. Перевірте з’єднання та повторіть запис."
+            ),
+        }
+        permission_failures = {
+            TranscriptionFailureCode.MISSING_API_KEY,
+            TranscriptionFailureCode.AUTHENTICATION,
+            TranscriptionFailureCode.PERMISSION_DENIED,
+        }
+        return AppError(
+            ErrorCode.PERMISSION_DENIED
+            if failure in permission_failures
+            else ErrorCode.PROVIDER_UNAVAILABLE,
+            messages.get(
+                failure, "AssemblyAI не розпізнав аудіо або сервіс недоступний. Спробуйте знову."
+            ),
+            True,
+        )
     if provider is TranscriptionProvider.ELEVENLABS:
         if failure is TranscriptionFailureCode.MISSING_API_KEY:
             message = "ElevenLabs: налаштуйте API key через configure_elevenlabs_key.py."

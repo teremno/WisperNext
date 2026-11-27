@@ -14,12 +14,14 @@ from wispernext.application import (
     TranscriptionService,
 )
 from wispernext.application.transcription_routing import TranscriptionRouter
+from wispernext.assemblyai.transcription import AssemblyAITranscriptionTransportFactory
 from wispernext.audio.backend import SoundDeviceBackend
 from wispernext.audio.catalog import MicrophoneCatalogService
 from wispernext.audio.session import AudioSessionService
 from wispernext.domain import ApplicationStateMachine
 from wispernext.elevenlabs.transcription import ElevenLabsTranscriptionTransportFactory
 from wispernext.groq import GroqTextProcessingTransportFactory, GroqTranscriptionTransportFactory
+from wispernext.infrastructure.assemblyai_credentials import get_assemblyai_key
 from wispernext.infrastructure.config import JsonSettingsStore
 from wispernext.infrastructure.diagnostics import RotatingDiagnosticJournal
 from wispernext.infrastructure.elevenlabs_credentials import get_elevenlabs_key
@@ -86,6 +88,12 @@ def build_application_services(
                     WindowsCredentialStore() if environ is None else None, environ
                 ),
                 ElevenLabsTranscriptionTransportFactory(),
+            ),
+            TranscriptionService(
+                lambda: get_assemblyai_key(
+                    WindowsCredentialStore() if environ is None else None, environ
+                ),
+                AssemblyAITranscriptionTransportFactory(),
             ),
         ),
         text_processing=TextProcessingService(

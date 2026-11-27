@@ -12,7 +12,7 @@ Application Controller + State Machine
 Audio Session Service
               |
               v
-Transcription Router → Groq Whisper / ElevenLabs Scribe
+Transcription Router → Groq Whisper / AssemblyAI Universal-2 / ElevenLabs Scribe
               |
               v
 Optional Groq Text Formatter / Translator
@@ -63,7 +63,7 @@ its provider and other settings; changes take effect on the next recording.
 - Uses bounded timeouts and typed errors.
 - Never logs API keys, audio, or dictated text.
 
-### Transcription routing and ElevenLabs client
+### Transcription routing and audio clients
 
 - `application/transcription_routing.py` selects one validated transcription service.
 - Each service receives its own lazy secret getter; no keys are read before valid audio.
@@ -71,6 +71,9 @@ its provider and other settings; changes take effect on the next recording.
 - `elevenlabs/transcription.py` uses the existing httpx dependency, bounded timeouts,
   no redirects, and no automatic retries. No cross-provider fallback occurs.
 - Groq text formatting/translation is a separate stage regardless of the audio provider.
+- AssemblyAI pins Universal-2, uses the EU endpoint, bounded asynchronous polling and
+  best-effort remote deletion. Its key is separate and loaded only for selected valid audio.
+- See [AssemblyAI setup and privacy limits](ASSEMBLYAI.md).
 - Audio and text stay out of diagnostics; raw paired evaluation artifacts stay outside Git.
 
 ### Delivery service
@@ -83,7 +86,7 @@ its provider and other settings; changes take effect on the next recording.
 ## Dependency direction
 
 ```text
-UI / Windows adapters / Groq and ElevenLabs adapters / storage
+UI / Windows adapters / Groq, AssemblyAI and ElevenLabs adapters / storage
                     |
                     v
              application services

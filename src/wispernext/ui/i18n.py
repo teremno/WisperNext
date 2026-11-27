@@ -31,7 +31,7 @@ _ENGLISH: Final[dict[str, str]] = {
     "settings.transcription_provider": "Speech recognition:",
     "settings.transcription_help": (
         "Audio goes to the selected provider. Formatting and translation use Groq. "
-        "ElevenLabs requires its own API key and may charge for audio."
+        "AssemblyAI and ElevenLabs require separate API keys and may charge for audio."
     ),
     "notice.microphones_recording": "Stop recording before refreshing the microphone list.",
     "settings.input_language": "I speak:",
@@ -113,7 +113,7 @@ _UKRAINIAN: Final[dict[str, str]] = {
     "settings.transcription_provider": "Розпізнавання мовлення:",
     "settings.transcription_help": (
         "Аудіо отримує вибраний сервіс. Форматування й переклад виконує Groq. "
-        "ElevenLabs потребує окремого API key і може стягувати плату за аудіо."
+        "AssemblyAI та ElevenLabs потребують окремих API key і можуть стягувати плату за аудіо."
     ),
     "notice.microphones_recording": "Зупини запис перед оновленням списку мікрофонів.",
     "settings.input_language": "Я говорю:",
@@ -198,7 +198,7 @@ _RUSSIAN: Final[dict[str, str]] = {
     "settings.transcription_provider": "Распознавание речи:",
     "settings.transcription_help": (
         "Аудио получает выбранный сервис. Форматирование и перевод выполняет Groq. "
-        "ElevenLabs требует отдельный API key и может взимать плату за аудио."
+        "AssemblyAI и ElevenLabs требуют отдельные API key и могут взимать плату за аудио."
     ),
     "settings.input_language": "Я говорю:",
     "settings.output_language": "Готовый текст:",

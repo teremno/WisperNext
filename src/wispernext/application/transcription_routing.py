@@ -8,9 +8,15 @@ from wispernext.infrastructure.config import LanguageCode, TranscriptionProvider
 class TranscriptionRouter:
     """Route audio independently of the application's Groq formatting/translation stage."""
 
-    def __init__(self, groq: TranscriptionService, elevenlabs: TranscriptionService) -> None:
+    def __init__(
+        self,
+        groq: TranscriptionService,
+        elevenlabs: TranscriptionService,
+        assemblyai: TranscriptionService,
+    ) -> None:
         self._groq = groq
         self._elevenlabs = elevenlabs
+        self._assemblyai = assemblyai
 
     def transcribe(
         self,
@@ -22,4 +28,6 @@ class TranscriptionRouter:
     ) -> TranscriptionResult:
         if provider is TranscriptionProvider.ELEVENLABS:
             return self._elevenlabs.transcribe(audio, model="scribe_v3", language=language)
+        if provider is TranscriptionProvider.ASSEMBLYAI:
+            return self._assemblyai.transcribe(audio, model="universal-2", language=language)
         return self._groq.transcribe(audio, model=model, language=language)

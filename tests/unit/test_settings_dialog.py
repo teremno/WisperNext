@@ -20,7 +20,8 @@ DEVICE = InputDevice(2, "stable-usb", "USB Mic", "WASAPI", 48_000, 1, Connection
 
 
 @pytest.mark.parametrize("language", list(InterfaceLanguage))
-def test_provider_switch_preserves_language_and_other_settings(language) -> None:
+@pytest.mark.parametrize("provider", list(TranscriptionProvider))
+def test_provider_switch_preserves_language_and_other_settings(language, provider) -> None:
     application()
     saved: list[Settings] = []
     original = Settings(
@@ -34,12 +35,12 @@ def test_provider_switch_preserves_language_and_other_settings(language) -> None
     )
     combo = dialog.findChild(QComboBox, "transcription_provider")
     assert combo is not None and combo.currentData() == "groq"
-    combo.setCurrentIndex(combo.findData("elevenlabs"))
+    combo.setCurrentIndex(combo.findData(provider.value))
     dialog.load_microphones((DEVICE,))
     buttons = dialog.findChild(QDialogButtonBox)
     assert buttons is not None
     buttons.button(QDialogButtonBox.StandardButton.Save).click()
-    assert saved[0].transcription_provider is TranscriptionProvider.ELEVENLABS
+    assert saved[0].transcription_provider is provider
     assert saved[0].input_language is LanguageCode.UKRAINIAN
     assert saved[0].output_language is LanguageCode.ENGLISH
     assert saved[0].auto_paste

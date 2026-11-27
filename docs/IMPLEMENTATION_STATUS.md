@@ -53,6 +53,21 @@
   isolated in `audio/portaudio_runtime.py`; verify them when upgrading sounddevice.
   Identical metadata for genuinely separate endpoints is still treated as ambiguous.
 
+## Selectable AssemblyAI transcription — 2026-11-27
+
+- Added AssemblyAI Universal-2 to Settings, routing and the lazy composition root.
+- Separate Windows credential target supports both UTF-8 and manual Windows UTF-16LE input.
+- EU-only upload/submission/polling, bounded waits, no automatic billable retries,
+  best-effort remote deletion and privacy-safe cleanup warnings.
+- Input and output language choices are preserved independently; Groq text cleanup,
+  natural-style rules, translation and delivery safeguards remain in place.
+- Provider-specific errors identify AssemblyAI; other providers receive no fallback upload.
+- One private Ukrainian sample was evaluated twice outside Git with identical results.
+  This establishes repeatability on that sample, not general superiority or a verified WER.
+- Local checks: 590 tests passed on Python 3.12 and 3.13, one hardware test excluded;
+  Ruff formatting/lint, mypy and real desktop startup/shutdown passed.
+- Setup, billing assumptions and retention limitations: [ASSEMBLYAI.md](ASSEMBLYAI.md).
+
 ## Selectable desktop ElevenLabs transcription — 2026-11-26
 
 - Added a saved Groq Whisper / ElevenLabs Scribe selector in Settings, localized in

@@ -13,7 +13,7 @@ These rules override convenience and feature pressure.
 9. The floating button must not steal keyboard focus.
 10. Global hotkeys must work with Windows On-Screen Keyboard input where Windows exposes it normally.
 11. Unmodified letters, digits, and ordinary punctuation are forbidden global hotkeys.
-12. Audio recognition uses the explicitly selected Groq or ElevenLabs provider. Formatting and translation use Groq.
+12. Audio recognition uses the explicitly selected Groq, AssemblyAI or ElevenLabs provider. Formatting and translation use Groq.
 13. No OpenAI, OpenRouter, local Whisper, spelling engine, grammar engine, vocabulary engine, or rewrite subsystem in v1.
 14. Groq text processing may add punctuation, capitalization, paragraph breaks, or translate. It must not invent facts or freely rewrite text.
 15. No blocking work on the UI thread.

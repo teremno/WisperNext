@@ -119,6 +119,9 @@ class SettingsDialog(QDialog):
         )
         self._transcription_provider.addItem("Groq Whisper", TranscriptionProvider.GROQ.value)
         self._transcription_provider.addItem(
+            "AssemblyAI Universal-2", TranscriptionProvider.ASSEMBLYAI.value
+        )
+        self._transcription_provider.addItem(
             "ElevenLabs Scribe", TranscriptionProvider.ELEVENLABS.value
         )
         self._transcription_provider.setCurrentIndex(

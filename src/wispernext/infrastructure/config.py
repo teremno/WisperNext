@@ -52,6 +52,7 @@ class TranscriptionProvider(StrEnum):
 
     GROQ = "groq"
     ELEVENLABS = "elevenlabs"
+    ASSEMBLYAI = "assemblyai"
 
 
 @dataclass(frozen=True, slots=True)

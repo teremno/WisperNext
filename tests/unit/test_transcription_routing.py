@@ -21,18 +21,26 @@ def test_only_selected_provider_receives_audio_even_on_failure(provider, failure
     )
     groq = Mock(spec=TranscriptionService)
     scribe = Mock(spec=TranscriptionService)
-    groq.transcribe.return_value = scribe.transcribe.return_value = result
-    router = TranscriptionRouter(groq, scribe)
+    assembly = Mock(spec=TranscriptionService)
+    groq.transcribe.return_value = scribe.transcribe.return_value = (
+        assembly.transcribe.return_value
+    ) = result
+    router = TranscriptionRouter(groq, scribe, assembly)
     actual = router.transcribe(
         audio, model="custom-whisper", language=LanguageCode.UKRAINIAN, provider=provider
     )
     assert actual is result
-    selected, unused = (
-        (scribe, groq) if provider is TranscriptionProvider.ELEVENLABS else (groq, scribe)
-    )
+    providers = {
+        TranscriptionProvider.GROQ: (groq, "custom-whisper"),
+        TranscriptionProvider.ELEVENLABS: (scribe, "scribe_v3"),
+        TranscriptionProvider.ASSEMBLYAI: (assembly, "universal-2"),
+    }
+    selected, expected_model = providers[provider]
     selected.transcribe.assert_called_once_with(
         audio,
-        model="scribe_v3" if provider is TranscriptionProvider.ELEVENLABS else "custom-whisper",
+        model=expected_model,
         language=LanguageCode.UKRAINIAN,
     )
-    unused.transcribe.assert_not_called()
+    for other, _ in providers.values():
+        if other is not selected:
+            other.transcribe.assert_not_called()
