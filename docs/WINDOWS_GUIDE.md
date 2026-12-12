@@ -1,5 +1,7 @@
 # WisperNext on Windows
 
+[Watch the 47-second quick-start video](assets/wispernext-quick-start.mp4) for a tour of the English interface. The dictation sequence is simulated.
+
 ## Launch and choose recognition
 
 1. Open the **WisperNext** desktop shortcut. The floating microphone button

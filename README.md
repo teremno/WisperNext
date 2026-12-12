@@ -14,6 +14,15 @@ and other text you would otherwise type.
 
 ![Choose a language, start and stop recording with your shortcut or the microphone button, and receive text in the original language or a translation.](docs/assets/wispernext-workflow.png)
 
+## Quick-start video
+
+[![WisperNext quick-start video preview: choose one of four speech recognition providers](docs/assets/wispernext-quick-start-preview.png)](docs/assets/wispernext-quick-start.mp4)
+
+[Watch or download the 47-second video](docs/assets/wispernext-quick-start.mp4).
+It shows the English interface, provider selection, and how to save, replace, or delete an API key.
+The Soniox dictation sequence is simulated and uses no live microphone recording.
+For provider-specific setup, see the [Windows guide](docs/WINDOWS_GUIDE.md).
+
 ## Example
 
 | You say | Mode | Example result |
