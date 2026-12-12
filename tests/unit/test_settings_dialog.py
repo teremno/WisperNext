@@ -4,7 +4,7 @@ import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtWidgets import QApplication, QComboBox, QDialogButtonBox
+from PySide6.QtWidgets import QApplication, QCheckBox, QComboBox, QDialogButtonBox
 
 from wispernext.audio.devices import ConnectionKind, InputDevice
 from wispernext.domain import MicrophoneSelectionMode
@@ -36,6 +36,8 @@ def test_provider_switch_preserves_language_and_other_settings(language, provide
     combo = dialog.findChild(QComboBox, "transcription_provider")
     assert combo is not None and combo.currentData() == "groq"
     combo.setCurrentIndex(combo.findData(provider.value))
+    auto_paste = dialog.findChild(QCheckBox, "auto_paste")
+    assert auto_paste is not None and auto_paste.isEnabled() and auto_paste.isChecked()
     dialog.load_microphones((DEVICE,))
     buttons = dialog.findChild(QDialogButtonBox)
     assert buttons is not None

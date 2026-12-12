@@ -3,7 +3,7 @@
 from collections.abc import Mapping
 from typing import Final
 
-from wispernext.infrastructure.config import InterfaceLanguage, LanguageCode
+from wispernext.infrastructure.config import InterfaceLanguage, LanguageCode, TranscriptionProvider
 
 SUPPORTED_INTERFACE_LANGUAGES: Final = tuple(InterfaceLanguage)
 CONTENT_LANGUAGE_ORDER: Final = tuple(LanguageCode)
@@ -29,6 +29,40 @@ _ENGLISH: Final[dict[str, str]] = {
     "settings.refresh_accessible": "Refresh microphone list",
     "settings.language_group": "LANGUAGE AND TEXT",
     "settings.transcription_provider": "Speech recognition:",
+    "keys.title": "API keys",
+    "keys.provider": "Provider",
+    "keys.input": "New API key",
+    "keys.status": "API key status",
+    "keys.save": "Save key",
+    "keys.replace": "Replace key",
+    "keys.delete": "Delete local key",
+    "keys.close": "Close",
+    "keys.loading": "Checking Windows Credential Manager…",
+    "keys.local_saved": "Key saved in Windows Credential Manager.",
+    "keys.local_missing": "No local key saved.",
+    "keys.local_invalid": "The local key is unreadable. Replace or delete it.",
+    "keys.env_active": "External key is active via {name}.",
+    "keys.env_available": ("External key is available via {name} if you remove the local record."),
+    "keys.confirm_replace": "Replace the local key for {provider}?",
+    "keys.confirm_delete": (
+        "Remove the local key for {provider} from this Windows account? Any external key "
+        "stays available."
+    ),
+    "keys.invalid_input": "Paste a non-empty API key without spaces inside it.",
+    "keys.storage_error": (
+        "Windows Credential Manager could not complete the request. Reopen this window to retry."
+    ),
+    "live.title": "Soniox • Ukrainian live",
+    "live.copy": "Copy text",
+    "live.connecting": "Connecting to Soniox…",
+    "live.recording": "Recording. Tentative words appear in italics.",
+    "live.finalizing": "Stopping. Waiting for the final words…",
+    "live.complete": "Recording complete.",
+    "live.cancelled": "Recording stopped before connecting.",
+    "live.help": (
+        "Soniox streams Ukrainian dictation to its paid API. Enable automatic paste to insert "
+        "the final text after Stop."
+    ),
     "settings.transcription_help": (
         "Audio goes to the selected provider. Formatting and translation use Groq. "
         "AssemblyAI and ElevenLabs require separate API keys and may charge for audio."
@@ -111,6 +145,44 @@ _UKRAINIAN: Final[dict[str, str]] = {
     "settings.refresh_accessible": "Оновити список мікрофонів",
     "settings.language_group": "МОВА І ТЕКСТ",
     "settings.transcription_provider": "Розпізнавання мовлення:",
+    "keys.title": "Ключі API",
+    "keys.provider": "Провайдер",
+    "keys.input": "Новий ключ API",
+    "keys.status": "Стан ключа API",
+    "keys.save": "Зберегти ключ",
+    "keys.replace": "Замінити ключ",
+    "keys.delete": "Видалити локальний ключ",
+    "keys.close": "Закрити",
+    "keys.loading": "Перевіряємо сховище облікових даних Windows…",
+    "keys.local_saved": "Ключ збережено в диспетчері облікових даних Windows.",
+    "keys.local_missing": "Локальний ключ відсутній.",
+    "keys.local_invalid": (
+        "Не вдалося прочитати локальний ключ. Його можна замінити або видалити."
+    ),
+    "keys.env_active": "Використовується зовнішній ключ зі змінної {name}.",
+    "keys.env_available": (
+        "Зовнішній ключ зі змінної {name} буде доступний після видалення локального запису."
+    ),
+    "keys.confirm_replace": "Замінити локальний ключ для {provider}?",
+    "keys.confirm_delete": (
+        "Видалити локальний ключ для {provider} з цього облікового запису Windows? "
+        "Зовнішній ключ залишиться доступним."
+    ),
+    "keys.invalid_input": "Вставте ключ API без пробілів усередині.",
+    "keys.storage_error": (
+        "Сховище облікових даних Windows не виконало дію. Відкрийте це вікно ще раз."
+    ),
+    "live.title": "Soniox • Українська наживо",
+    "live.copy": "Копіювати текст",
+    "live.connecting": "Підключення до Soniox…",
+    "live.recording": "Запис триває. Попередні слова показано курсивом.",
+    "live.finalizing": "Запис зупиняється. Очікуємо останні слова…",
+    "live.complete": "Запис завершено.",
+    "live.cancelled": "Запис зупинено до підключення.",
+    "live.help": (
+        "Soniox передає українське диктування наживо у свій платний API. "
+        "Увімкніть автовставлення, щоб текст з’явився у полі вводу після зупинки."
+    ),
     "settings.transcription_help": (
         "Аудіо отримує вибраний сервіс. Форматування й переклад виконує Groq. "
         "AssemblyAI та ElevenLabs потребують окремих API key і можуть стягувати плату за аудіо."
@@ -196,6 +268,42 @@ _RUSSIAN: Final[dict[str, str]] = {
     "settings.language_group": "ЯЗЫК И ТЕКСТ",
     "notice.microphones_recording": "Останови запись перед обновлением списка микрофонов.",
     "settings.transcription_provider": "Распознавание речи:",
+    "keys.title": "Ключи API",
+    "keys.provider": "Провайдер",
+    "keys.input": "Новый ключ API",
+    "keys.status": "Состояние ключа API",
+    "keys.save": "Сохранить ключ",
+    "keys.replace": "Заменить ключ",
+    "keys.delete": "Удалить локальный ключ",
+    "keys.close": "Закрыть",
+    "keys.loading": "Проверяем диспетчер учётных данных Windows…",
+    "keys.local_saved": "Ключ сохранён в диспетчере учётных данных Windows.",
+    "keys.local_missing": "Локальный ключ отсутствует.",
+    "keys.local_invalid": ("Не удалось прочитать локальный ключ. Его можно заменить или удалить."),
+    "keys.env_active": "Используется внешний ключ из переменной {name}.",
+    "keys.env_available": (
+        "Внешний ключ из переменной {name} будет доступен после удаления локальной записи."
+    ),
+    "keys.confirm_replace": "Заменить локальный ключ для {provider}?",
+    "keys.confirm_delete": (
+        "Удалить локальный ключ для {provider} из этой учётной записи Windows? Внешний ключ "
+        "останется доступен."
+    ),
+    "keys.invalid_input": "Вставьте ключ API без пробелов внутри него.",
+    "keys.storage_error": (
+        "Диспетчер учётных данных Windows не выполнил действие. Откройте это окно снова."
+    ),
+    "live.title": "Soniox • Украинский в реальном времени",
+    "live.copy": "Копировать текст",
+    "live.connecting": "Подключение к Soniox…",
+    "live.recording": "Идёт запись. Предварительные слова выделены курсивом.",
+    "live.finalizing": "Запись останавливается. Ожидаем последние слова…",
+    "live.complete": "Запись завершена.",
+    "live.cancelled": "Запись остановлена до подключения.",
+    "live.help": (
+        "Soniox передаёт украинскую диктовку в реальном времени в свой платный API. "
+        "Включите автоматическую вставку, чтобы текст появился в поле ввода после остановки."
+    ),
     "settings.transcription_help": (
         "Аудио получает выбранный сервис. Форматирование и перевод выполняет Groq. "
         "AssemblyAI и ElevenLabs требуют отдельные API key и могут взимать плату за аудио."
@@ -340,6 +448,16 @@ def resolve_interface_language(
         return InterfaceLanguage(language_code)
     except ValueError:
         return InterfaceLanguage.ENGLISH
+
+
+def provider_options(language: InterfaceLanguage) -> tuple[tuple[str, TranscriptionProvider], ...]:
+    """Use the same provider labels in recognition settings and key management."""
+    return (
+        ("Groq Whisper", TranscriptionProvider.GROQ),
+        ("AssemblyAI Universal-2", TranscriptionProvider.ASSEMBLYAI),
+        ("ElevenLabs Scribe", TranscriptionProvider.ELEVENLABS),
+        (tr(language, "live.title"), TranscriptionProvider.SONIOX_LIVE),
+    )
 
 
 def interface_language_options() -> tuple[tuple[str, InterfaceLanguage], ...]:

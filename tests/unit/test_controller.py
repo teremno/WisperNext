@@ -276,7 +276,14 @@ def test_invalid_audio_stops_before_groq_and_enters_recoverable_error() -> None:
     assert clipboard.texts == []
 
 
-@pytest.mark.parametrize("provider", list(TranscriptionProvider))
+@pytest.mark.parametrize(
+    "provider",
+    [
+        TranscriptionProvider.GROQ,
+        TranscriptionProvider.ELEVENLABS,
+        TranscriptionProvider.ASSEMBLYAI,
+    ],
+)
 def test_translated_text_is_delivered_after_processing_state(provider) -> None:
     processor = FakeTextProcessing(TextProcessingResult("Hello.", True, False))
     controller, machine, _audio, transcription, clipboard, *_rest = build_controller(

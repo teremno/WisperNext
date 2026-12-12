@@ -1,48 +1,27 @@
-# Порівняння українського розпізнавання: Groq і ElevenLabs
+# Paired Ukrainian recognition evaluation with Groq and ElevenLabs
 
-## Мета й межі
+## Goal and scope
 
-Перевірити, чи Scribe v3 точніше розпізнає українське мовлення власника, ніж поточний
-Groq Whisper `whisper-large-v3`. Порівнюємо ті самі байти аудіо, без перекладу та
-форматування після розпізнавання. Для Whisper збережено поточну підказку української
-мови та фільтри сегментів, щоб базою було фактичне розпізнавання WisperNext.
-У цьому інструменті Scribe явно використовує `no_verbatim=false`. Звичайне десктопне
-диктування натомість увімкнуло `no_verbatim=true` для очищення вагань і початків фраз;
-оцінка сирого розпізнавання та оцінка очищеного повідомлення мають різні умови.
+Compare Scribe v3 and WisperNext's Groq Whisper `whisper-large-v3` using the
+same audio bytes. Evaluation uses the raw recognition output. Whisper keeps
+WisperNext's Ukrainian prompt and segment filtering. The Scribe evaluation uses
+`no_verbatim=false`. Regular desktop dictation uses `no_verbatim=true` to clean
+hesitations and false starts, so its output has different evaluation conditions.
+[Desktop ElevenLabs settings](ELEVENLABS.md)
 
-Це окремий експериментальний інструмент. У щоденному застосунку вже є незалежний
-вибір провайдера розпізнавання; див. [налаштування ElevenLabs](ELEVENLABS.md):
+## Prepare the dataset
 
-```text
-Мікрофон -> Groq Whisper або ElevenLabs Scribe -> український текст
-                                             -> Groq: форматування або переклад
-```
+1. Create an ElevenLabs key with Speech to Text access. Save it through
+   **Settings → API keys…**. The evaluation uses `WisperNext/ElevenLabsApiKey`
+   or the process variables `WISPER_ELEVENLABS_API_KEY` or `ELEVENLABS_API_KEY`.
+   It reads Groq credentials from the configured WisperNext store.
+2. Prepare three to five recordings of 20–60 seconds each. Include conversation,
+   names and numbers, technical vocabulary, and quiet or distant speech. Use audio
+   you may send to both providers. Files must be mono PCM16 WAV at 16 kHz or higher.
+3. For each file, write a verified UTF-8 reference transcript. Keep the samples
+   and references outside the Git repository.
 
-Переклад і розпізнавання мають залишатися окремими сервісами. Перемикати модель
-щоденного розпізнавання варто після ручного порівняння результатів.
-
-## Підготовка
-
-1. Створи ElevenLabs API key з дозволом Speech to Text у власному кабінеті.
-2. Збережи ключ локально через приховане введення:
-
-```powershell
-Set-Location D:\Documents\Crypto\SOFT_CRYPTO\WisperNext_v3
-.\.venv\Scripts\python.exe .\scripts\configure_elevenlabs_key.py
-```
-
-Ключ зберігається в Windows Credential Manager як `WisperNext/ElevenLabsApiKey`.
-Його не потрібно вставляти в чат, код чи `settings.json`. Альтернатива для вже
-налаштованого середовища: `WISPER_ELEVENLABS_API_KEY` або `ELEVENLABS_API_KEY`.
-Ключ Groq читається з наявного сховища WisperNext.
-
-3. Підготуй 3–5 записів по 20–60 секунд: звичайна розмова, імена й числа, технічні
-слова, тихе мовлення, віддалений мікрофон. Візьми записи, які дозволяєш надіслати
-обом провайдерам. Формат: mono PCM16 WAV, не нижче 16 kHz.
-4. Для кожного запиши правильний текст у UTF-8 `.txt`, перевірений за аудіо.
-   Власні початкові записи й еталони тримай поза Git-репозиторієм.
-
-Наприклад, у `C:\Users\Oleksandr\Documents\WisperNext-ASR-test\`:
+For example, create a folder named `WisperNext-ASR-test` in your Documents directory:
 
 ```text
 manifest.json
@@ -52,7 +31,7 @@ numbers.wav
 numbers.txt
 ```
 
-`manifest.json`:
+`manifest.json` contains:
 
 ```json
 [
@@ -61,54 +40,56 @@ numbers.txt
 ]
 ```
 
-## Запуск
+## Run the evaluation
 
-Спершу перевір файли, тривалість і приблизну вартість без запитів до API:
-
-```powershell
-.\.venv\Scripts\python.exe .\scripts\compare_ukrainian_asr.py C:\Users\Oleksandr\Documents\WisperNext-ASR-test\manifest.json
-```
-
-Після перевірки цей запуск надішле вибрані записи в обидва сервіси:
+First, validate the files, duration, and expected cost without calling the APIs.
 
 ```powershell
-.\.venv\Scripts\python.exe .\scripts\compare_ukrainian_asr.py C:\Users\Oleksandr\Documents\WisperNext-ASR-test\manifest.json --run
+$manifest = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'WisperNext-ASR-test\manifest.json'
+.\.venv\Scripts\python.exe .\scripts\compare_ukrainian_asr.py $manifest
 ```
 
-Ліміт — до 10 записів і до 600 секунд сумарного аудіо, максимум 20 запитів. Повторів
-немає. Після першої помилки тест зупиняється. Орієнтир за базовими тарифами на
-2026-11-26 для десяти хвилин — близько $0.052 за обидва провайдери разом, без
-податків; фактичне списання залежить від планів і квот. `--max-audio-seconds 120`
-можна використати для меншої проби. Платні доповнення Scribe не ввімкнено.
+After reviewing the preflight, this sends the selected recordings to both services:
 
-## Оцінка й приватність
+```powershell
+.\.venv\Scripts\python.exe .\scripts\compare_ukrainian_asr.py $manifest --run
+```
 
-Якщо ключ проходить загальну перевірку, але розпізнавання повертає HTTP 401 з
-`missing_permissions` для `speech_to_text`, у налаштуваннях цього ключа потрібно
-дозволити Speech to Text. Це відсутній дозвіл, а не ознака неправильного секрету.
-Наявна авторизація MCP сама по собі не надає цю можливість окремому API key.
+The limit is ten recordings and 600 seconds of audio in total, with at most
+20 requests. The run stops on the first failure and does not retry. The November
+26, 2026 estimate for ten minutes was about $0.052 for both providers, before
+taxes. Actual charges depend on the accounts' plans and quotas.
+Use `--max-audio-seconds 120` for a smaller trial. Scribe add-ons are disabled.
 
-У консолі будуть лише метрики й типи помилок. Повний еталон і обидва результати
-збережуться локально в `%LOCALAPPDATA%\WisperNext\asr-evaluation\<run>\results.json`.
-Це приватні матеріали оцінювання; вони не потрапляють у звичайну діагностику чи Git.
-Аудіо до результатів не копіюється. SHA-256 підтверджує однакове аудіо для пари.
+## Interpret the results and protect the data
 
-WER — частка помилок у словах відносно вручну перевіреного еталона; нижче краще.
-Регістр, пунктуація та форма апострофа ігноруються; цифри й українські літери
-зберігаються. Запис цифрами та словами може підвищити WER без зміни змісту.
-Окремо вручну перевіряй заперечення, імена, числа, пропуски, вигадані слова,
-пунктуацію та затримку. Час вимірює повний запит, включно із завантаженням.
+If basic authentication succeeds but transcription returns HTTP 401 with
+`missing_permissions` for `speech_to_text`, grant Speech to Text access
+to that key. The ElevenLabs MCP integration has separate credentials.
 
-ElevenLabs за замовчуванням дозволяє журналювання на стороні сервісу.
-`enable_logging=false` доступний лише Enterprise; цей тест не обіцяє нульового
-зберігання даних провайдером. Не використовуй конфіденційні записи для першої проби.
+The console shows metrics and error types. The reference and complete outputs
+are saved locally in `%LOCALAPPDATA%\WisperNext\asr-evaluation\<run>\results.json`.
+The evaluation results stay outside Git and normal diagnostics. The audio is
+not copied to the results directory. Each pair uses a SHA-256 hash to identify
+the same input bytes.
 
-Перший живий парний тест виконано 2026-11-26 на записі 90,84 секунди. Власник
-підтвердив правильність Scribe на фрагменті, де Whisper помилково додав заперечення.
-Повного перевіреного еталона немає, тому WER поки невідомий. Знеособлені результати
-наведено в [ELEVENLABS.md](ELEVENLABS.md); особисті матеріали залишаються поза Git.
+Word error rate uses a manually verified reference, with lower values indicating
+fewer word errors. Normalization ignores case, punctuation, and apostrophe
+variants, while preserving digits and Ukrainian letters. Numbers written as
+digits or words can change WER without changing meaning. Review negation, names,
+numbers, omissions, hallucinated words, punctuation, and latency separately.
+Timing includes the upload and the full request.
 
-## Джерела
+ElevenLabs enables provider-side logging by default. Disabling it with
+`enable_logging=false` requires Enterprise. Start with a sample you are
+comfortable sending to both providers.
+
+The first live paired test used one 90.84-second recording on November 26, 2026.
+The owner verified that Scribe preserved the meaning of an excerpt where
+Whisper introduced a false negation. There is no complete verified reference
+for that sample. See the [anonymized results](ELEVENLABS.md).
+
+## References
 
 - [Scribe API](https://elevenlabs.io/docs/api-reference/speech-to-text/convert)
 - [ElevenAPI pricing](https://elevenlabs.io/pricing/api)

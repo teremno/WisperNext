@@ -30,12 +30,15 @@ from wispernext.infrastructure.config import (
     Settings,
     TranscriptionProvider,
 )
+from wispernext.infrastructure.provider_credentials import ProviderCredentials
 from wispernext.ui.i18n import (
     CONTENT_LANGUAGE_ORDER,
     interface_language_options,
     language_name,
+    provider_options,
     tr,
 )
+from wispernext.ui.provider_keys_dialog import ProviderKeysDialog
 
 
 def language_options(
@@ -58,6 +61,7 @@ class SettingsDialog(QDialog):
         interface_language: InterfaceLanguage,
         refresh_callback: Callable[[], None],
         save_callback: Callable[[Settings], None],
+        credentials: ProviderCredentials | None = None,
     ) -> None:
         super().__init__()
         self._base_settings = settings
@@ -117,13 +121,8 @@ class SettingsDialog(QDialog):
         self._transcription_provider.setAccessibleName(
             self._text("settings.transcription_provider")
         )
-        self._transcription_provider.addItem("Groq Whisper", TranscriptionProvider.GROQ.value)
-        self._transcription_provider.addItem(
-            "AssemblyAI Universal-2", TranscriptionProvider.ASSEMBLYAI.value
-        )
-        self._transcription_provider.addItem(
-            "ElevenLabs Scribe", TranscriptionProvider.ELEVENLABS.value
-        )
+        for label, provider in provider_options(interface_language):
+            self._transcription_provider.addItem(label, provider.value)
         self._transcription_provider.setCurrentIndex(
             self._transcription_provider.findData(settings.transcription_provider.value)
         )
@@ -133,6 +132,11 @@ class SettingsDialog(QDialog):
             self._text("settings.transcription_provider"), self._transcription_provider
         )
         audio_layout.addRow(provider_help)
+        if credentials is not None:
+            keys = QPushButton(self._text("keys.title") + "…")
+            keys.setObjectName("manage_api_keys")
+            keys.clicked.connect(lambda: self._manage_api_keys(credentials))
+            audio_layout.addRow(keys)
 
         self._input_language = QComboBox()
         self._input_language.setAccessibleName(self._text("settings.input_accessible"))
@@ -154,7 +158,18 @@ class SettingsDialog(QDialog):
         language_layout.addRow(self._safe_formatting)
 
         self._auto_paste = QCheckBox(self._text("settings.auto_paste"))
+        self._auto_paste.setObjectName("auto_paste")
         self._auto_paste.setChecked(settings.auto_paste)
+
+        def update_provider_controls() -> None:
+            live = self._transcription_provider.currentData() == TranscriptionProvider.SONIOX_LIVE
+            provider_help.setText(
+                self._text("live.help" if live else "settings.transcription_help")
+            )
+            language_group.setEnabled(not live)
+
+        self._transcription_provider.currentIndexChanged.connect(update_provider_controls)
+        update_provider_controls()
         self._launch_button = QCheckBox(self._text("settings.launch_button"))
         self._launch_button.setChecked(settings.launch_floating_button)
         self._max_seconds = QSpinBox()
@@ -221,6 +236,12 @@ class SettingsDialog(QDialog):
         # Keep Save reachable on smaller screens and at larger Windows text scales.
         available_height = self.screen().availableGeometry().height()
         self.resize(640, max(300, min(800, available_height - 60)))
+
+    def _manage_api_keys(self, credentials: ProviderCredentials) -> None:
+        provider = TranscriptionProvider(self._transcription_provider.currentData())
+        dialog = ProviderKeysDialog(credentials, provider, self._language, self)
+        dialog.exec()
+        dialog.deleteLater()
 
     def start_refresh(self) -> None:
         """Disable device controls while requesting fresh metadata."""

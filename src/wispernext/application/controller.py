@@ -4,7 +4,7 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import suppress
 from dataclasses import replace
-from threading import RLock
+from threading import Event, RLock, Thread
 from time import monotonic
 from typing import Protocol
 from uuid import uuid4
@@ -12,6 +12,7 @@ from uuid import uuid4
 from wispernext.application.delivery import (
     AutoPasteService,
     AutoPasteStatus,
+    ClipboardDeliveryResult,
     ClipboardDeliveryService,
     FocusContext,
     PastePort,
@@ -23,6 +24,7 @@ from wispernext.application.diagnostics import (
     DiagnosticOutcome,
     NullDiagnosticJournal,
 )
+from wispernext.application.live_dictation import LiveDictation, LiveSnapshot, LiveStatus
 from wispernext.application.text_processing import (
     TextProcessingMode,
     TextProcessingService,
@@ -91,6 +93,7 @@ class DictationController:
         state_listener: StateListener,
         notice_listener: Callable[[str], None],
         ui_dispatcher: UiDispatcher,
+        live_dictation: LiveDictation | None = None,
         scheduler: TaskScheduler | None = None,
         diagnostic_journal: DiagnosticJournal | None = None,
         clock: Callable[[], float] = monotonic,
@@ -100,6 +103,11 @@ class DictationController:
         self._audio_session = audio_session
         self._transcription = transcription
         self._text_processing = text_processing
+        self._live_dictation = live_dictation
+        self._live_stop: Event | None = None
+        self._live_thread: Thread | None = None
+        self._live_snapshot: LiveSnapshot | None = None
+        self._live_generation = 0
         self._clipboard_delivery = clipboard_delivery
         self._auto_paste = auto_paste
         self._focus_port = focus_port
@@ -126,6 +134,13 @@ class DictationController:
         """Return the latest immutable settings snapshot."""
         with self._lock:
             return self._settings
+
+    def live_snapshot(self) -> tuple[int, LiveSnapshot] | None:
+        """Read the latest live view without queueing one UI update per network frame."""
+        with self._lock:
+            if self._live_snapshot is None:
+                return None
+            return self._live_generation, self._live_snapshot
 
     def _initialize(self) -> None:
         with self._lock:
@@ -201,7 +216,11 @@ class DictationController:
     def toggle_recording(self) -> None:
         """Handle the same toggle intent from the floating button or global hotkey."""
         with self._lock:
-            if self._state_machine.snapshot().state is ApplicationState.RECOVERABLE_ERROR:
+            state = self._state_machine.snapshot().state
+            if state is ApplicationState.OPENING_AUDIO and self._live_stop is not None:
+                self._live_stop.set()
+                return
+            if state is ApplicationState.RECOVERABLE_ERROR:
                 self._state_machine.handle_intent(ApplicationIntent.RETRY)
                 self._emit_locked()
                 return
@@ -213,9 +232,18 @@ class DictationController:
                 self._operation_id = uuid4().hex
                 self._recording_settings = self._settings
                 self._recording_context = self._focus_port.current_focus()
-                self._scheduler.schedule(self._open_audio)
+                if (
+                    self._recording_settings.transcription_provider
+                    is TranscriptionProvider.SONIOX_LIVE
+                ):
+                    self._start_live()
+                else:
+                    self._scheduler.schedule(self._open_audio)
             elif result.current_state is ApplicationState.STOPPING_AUDIO:
-                self._scheduler.schedule(self._finish_dictation)
+                if self._live_stop is not None:
+                    self._live_stop.set()
+                else:
+                    self._scheduler.schedule(self._finish_dictation)
 
     def stop_if_recording_expired(self) -> None:
         """Use the ordinary stop workflow when the configured recording limit is reached."""
@@ -233,10 +261,95 @@ class DictationController:
             result = self._state_machine.handle_intent(ApplicationIntent.SHUTDOWN)
             self._emit_locked()
             if result.accepted:
+                if self._live_stop is not None:
+                    self._live_stop.set()
                 self._scheduler.schedule(self._finish_shutdown)
 
     def close(self) -> None:
+        self._join_live()
         self._scheduler.close()
+
+    def _start_live(self) -> None:
+        service = self._live_dictation
+        if service is None:
+            self._fail_locked(
+                AppError(ErrorCode.INVALID_SETTINGS, "Режим Soniox недоступний.", True)
+            )
+            return
+        stop = Event()
+        self._live_stop = stop
+        self._live_generation += 1
+        self._live_snapshot = LiveSnapshot(LiveStatus.CONNECTING)
+        settings = self._recording_settings
+
+        def publish(view: LiveSnapshot) -> None:
+            with self._lock:
+                self._live_snapshot = view
+
+        def capture_started() -> None:
+            with self._lock:
+                if not stop.is_set() and self._transition(ApplicationState.RECORDING):
+                    self._recording_started_at = self._clock()
+
+        def run() -> None:
+            result = service.record(settings, stop, capture_started, publish)
+            delivery = None
+            if (
+                settings.auto_paste
+                and result.status is LiveStatus.COMPLETE
+                and result.confirmed.strip()
+                and self._state_machine.snapshot().state is ApplicationState.STOPPING_AUDIO
+            ):
+                try:
+                    delivery = self._clipboard_delivery.deliver(result.confirmed)
+                except Exception:
+                    # Preserve the recognized text if the clipboard adapter fails.
+                    delivery = None
+                if delivery is None or not delivery.verified:
+                    error = AppError(
+                        ErrorCode.DELIVERY_FAILED,
+                        "Не вдалося записати в буфер. Текст збережено у вікні Soniox.",
+                        True,
+                    )
+                    result = replace(result, status=LiveStatus.ERROR, error=error)
+
+            with self._lock:
+                self._live_snapshot = result
+                self._live_stop = None
+                self._recording_started_at = None
+                if self._state_machine.snapshot().state is ApplicationState.SHUTTING_DOWN:
+                    return
+                if result.error is not None:
+                    self._fail_locked(result.error)
+                elif (
+                    self._transition(ApplicationState.IDLE) and result.status is LiveStatus.COMPLETE
+                ):
+                    if delivery is not None and self._paste_delivered(delivery, enabled=True):
+                        self._live_snapshot = replace(result, pasted=True)
+                    self._record_diagnostic(
+                        DiagnosticEventName.DICTATION_COMPLETE,
+                        DiagnosticOutcome.SUCCESS,
+                    )
+                self._operation_id = None
+
+        self._live_thread = Thread(target=run, name="wisper-soniox")
+        try:
+            self._live_thread.start()
+        except RuntimeError:
+            self._live_thread = None
+            self._live_stop = None
+            error = AppError(ErrorCode.UNEXPECTED, "Не вдалося запустити режим Soniox.", True)
+            self._live_snapshot = LiveSnapshot(LiveStatus.ERROR, error=error)
+            self._fail_locked(error)
+
+    def _join_live(self) -> None:
+        with self._lock:
+            if self._live_stop is not None:
+                self._state_machine.handle_intent(ApplicationIntent.SHUTDOWN)
+                self._live_stop.set()
+            thread = self._live_thread
+        if thread is not None:
+            thread.join()
 
     def _open_audio(self) -> None:
         try:
@@ -338,14 +451,7 @@ class DictationController:
                     # The clipboard preserves the original, but never insert the wrong language.
                     self._notice("notice.translation_fallback")
                 else:
-                    paste_result = self._auto_paste.try_paste(
-                        enabled=settings.auto_paste,
-                        clipboard_delivery=delivery,
-                        recording_context=self._recording_context,
-                        application_state=ApplicationState.IDLE,
-                    )
-                    if settings.auto_paste and not paste_result.pasted:
-                        self._notice(_auto_paste_notice(paste_result.status))
+                    self._paste_delivered(delivery, enabled=settings.auto_paste)
                 if processing_fallback and not translation_failed:
                     self._notice("notice.processing_fallback")
                 self._record_diagnostic(
@@ -360,7 +466,19 @@ class DictationController:
         except Exception:
             self._fail(AppError(ErrorCode.UNEXPECTED, "Обробка диктування не вдалася.", True))
 
+    def _paste_delivered(self, delivery: ClipboardDeliveryResult, *, enabled: bool) -> bool:
+        paste_result = self._auto_paste.try_paste(
+            enabled=enabled,
+            clipboard_delivery=delivery,
+            recording_context=self._recording_context,
+            application_state=ApplicationState.IDLE,
+        )
+        if enabled and not paste_result.pasted:
+            self._notice(_auto_paste_notice(paste_result.status))
+        return paste_result.pasted
+
     def _finish_shutdown(self) -> None:
+        self._join_live()
         with suppress(AudioSessionError):
             self._audio_session.stop()
         self._transition(ApplicationState.TERMINATED)
@@ -402,19 +520,24 @@ class DictationController:
         validation_failure: str | None = None,
     ) -> None:
         operation_id = self._operation_id or uuid4().hex
+        live = self._recording_settings.transcription_provider is TranscriptionProvider.SONIOX_LIVE
         saved = self._diagnostic_journal.record(
             DiagnosticEvent(
                 operation_id=operation_id,
                 name=name,
                 outcome=outcome,
                 input_language=(
-                    self._recording_settings.input_language.value
-                    if self._recording_settings.input_language is not None
-                    else None
+                    "uk"
+                    if live
+                    else (
+                        self._recording_settings.input_language.value
+                        if self._recording_settings.input_language is not None
+                        else None
+                    )
                 ),
                 output_language=(
                     self._recording_settings.output_language.value
-                    if self._recording_settings.output_language is not None
+                    if not live and self._recording_settings.output_language is not None
                     else None
                 ),
                 failure=failure,
@@ -448,8 +571,7 @@ def _transcription_error(
     if provider is TranscriptionProvider.ASSEMBLYAI:
         messages: dict[TranscriptionFailureCode | None, str] = {
             TranscriptionFailureCode.MISSING_API_KEY: (
-                "AssemblyAI: збережіть ключ у Windows Credential Manager "
-                "як WisperNext/AssemblyAIApiKey."
+                "Для AssemblyAI додайте ключ у Налаштування → Ключі API."
             ),
             TranscriptionFailureCode.AUTHENTICATION: (
                 "AssemblyAI відхилив API key. Перевірте збережений ключ."
@@ -480,7 +602,7 @@ def _transcription_error(
         )
     if provider is TranscriptionProvider.ELEVENLABS:
         if failure is TranscriptionFailureCode.MISSING_API_KEY:
-            message = "ElevenLabs: налаштуйте API key через configure_elevenlabs_key.py."
+            message = "Для ElevenLabs додайте ключ у Налаштування → Ключі API."
         elif failure is TranscriptionFailureCode.PERMISSION_DENIED:
             message = "ElevenLabs: ключу потрібен дозвіл Speech to Text (speech_to_text)."
         elif failure is TranscriptionFailureCode.AUTHENTICATION:
@@ -503,7 +625,11 @@ def _transcription_error(
         )
         return AppError(code, message, True)
     if failure is TranscriptionFailureCode.MISSING_API_KEY:
-        return AppError(ErrorCode.PERMISSION_DENIED, "Groq API-ключ не налаштований.", True)
+        return AppError(
+            ErrorCode.PERMISSION_DENIED,
+            "Для Groq додайте ключ у Налаштування → Ключі API.",
+            True,
+        )
     if failure in {
         TranscriptionFailureCode.AUTHENTICATION,
         TranscriptionFailureCode.PERMISSION_DENIED,

@@ -27,10 +27,11 @@ from wispernext.application import (
     DiagnosticReason,
     DictationController,
 )
+from wispernext.application.live_dictation import LiveStatus
 from wispernext.audio.session import AudioSessionError
 from wispernext.bootstrap import build_application_services
 from wispernext.domain import ApplicationState, StateSnapshot, parse_hotkey
-from wispernext.infrastructure.config import Settings
+from wispernext.infrastructure.config import Settings, TranscriptionProvider
 from wispernext.platform.windows.hotkeys import (
     HotkeyRegistrationError,
     WindowsGlobalHotkey,
@@ -40,6 +41,7 @@ from wispernext.platform.windows.single_instance import WindowsSingleInstance
 from wispernext.ui.floating_button import ButtonRecoveryReason, FloatingMicrophoneButton
 from wispernext.ui.hotkey_settings import save_with_hotkey
 from wispernext.ui.i18n import resolve_interface_language, tr
+from wispernext.ui.live_transcript import LiveTranscriptWindow
 from wispernext.ui.settings_dialog import SettingsDialog
 from wispernext.ui.tray import WisperTrayIcon
 
@@ -126,6 +128,7 @@ def run_desktop_application(
         notice_listener=lambda key: notice_callback_holder[0](key),
         ui_dispatcher=dispatcher.dispatch,
         diagnostic_journal=services.diagnostic_journal,
+        live_dictation=services.live_dictation,
     )
     controller_holder.append(controller)
     settings_dialogs: list[SettingsDialog] = []
@@ -194,6 +197,7 @@ def run_desktop_application(
         dialog = SettingsDialog(
             controller.current_settings(),
             interface_language=active_language[0],
+            credentials=services.secret_provider,
             refresh_callback=refresh,
             save_callback=lambda updated: save_with_hotkey(
                 updated,
@@ -246,6 +250,31 @@ def run_desktop_application(
     recording_timer.timeout.connect(controller.stop_if_recording_expired)
     recording_timer.start()
 
+    live_window: LiveTranscriptWindow | None = None
+
+    def refresh_live_view() -> None:
+        nonlocal live_window
+        snapshot = controller.live_snapshot()
+        if snapshot is None:
+            return
+        generation, view = snapshot
+        if (
+            view.status in {LiveStatus.COMPLETE, LiveStatus.CANCELLED, LiveStatus.ERROR}
+            and controller.current_settings().transcription_provider
+            is not TranscriptionProvider.SONIOX_LIVE
+        ):
+            if live_window is not None:
+                live_window.hide()
+            return
+        if live_window is None:
+            live_window = LiveTranscriptWindow()
+        live_window.render_snapshot(generation, view, active_language[0], button)
+
+    live_timer = QTimer(app)
+    live_timer.setInterval(125)
+    live_timer.timeout.connect(refresh_live_view)
+    live_timer.start()
+
     recovery_timer = QTimer(app)
     recovery_timer.setInterval(1000)
     recovery_timer.timeout.connect(recover_button)
@@ -273,11 +302,12 @@ def run_desktop_application(
     def cleanup() -> None:
         button_recovery_enabled[0] = False
         recovery_timer.stop()
+        live_timer.stop()
         recording_timer.stop()
         hotkey.close()
+        controller.close()
         with suppress(AudioSessionError):
             services.audio_session.stop()
-        controller.close()
         instance.close()
 
     app.aboutToQuit.connect(cleanup)

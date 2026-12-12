@@ -12,7 +12,14 @@ from wispernext.audio.signal import CapturedAudio, validate_audio
 from wispernext.infrastructure.config import LanguageCode, TranscriptionProvider
 
 
-@pytest.mark.parametrize("provider", list(TranscriptionProvider))
+@pytest.mark.parametrize(
+    "provider",
+    [
+        TranscriptionProvider.GROQ,
+        TranscriptionProvider.ELEVENLABS,
+        TranscriptionProvider.ASSEMBLYAI,
+    ],
+)
 @pytest.mark.parametrize("failure", [None, TranscriptionFailureCode.PERMISSION_DENIED])
 def test_only_selected_provider_receives_audio_even_on_failure(provider, failure) -> None:
     audio = CapturedAudio((0.1, -0.1) * 24_000, 48_000)
@@ -44,3 +51,17 @@ def test_only_selected_provider_receives_audio_even_on_failure(provider, failure
     for other, _ in providers.values():
         if other is not selected:
             other.transcribe.assert_not_called()
+
+
+def test_soniox_live_cannot_fall_back_to_batch_recognition() -> None:
+    providers = tuple(Mock(spec=TranscriptionService) for _ in range(3))
+    router = TranscriptionRouter(*providers)
+    with pytest.raises(ValueError, match="requires a streaming session"):
+        router.transcribe(
+            CapturedAudio((), 48_000),
+            model="custom-whisper",
+            language=LanguageCode.UKRAINIAN,
+            provider=TranscriptionProvider.SONIOX_LIVE,
+        )
+    for provider in providers:
+        provider.transcribe.assert_not_called()
