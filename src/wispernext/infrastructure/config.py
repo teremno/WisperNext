@@ -53,6 +53,7 @@ class TranscriptionProvider(StrEnum):
     GROQ = "groq"
     ELEVENLABS = "elevenlabs"
     ASSEMBLYAI = "assemblyai"
+    SONIOX_LIVE = "soniox_live"
 
 
 @dataclass(frozen=True, slots=True)

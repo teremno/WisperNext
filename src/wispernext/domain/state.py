@@ -30,9 +30,11 @@ class ApplicationState(StrEnum):
 _FLOW_TRANSITIONS: Final[dict[ApplicationState, frozenset[ApplicationState]]] = {
     ApplicationState.STARTING: frozenset({ApplicationState.IDLE}),
     ApplicationState.IDLE: frozenset({ApplicationState.OPENING_AUDIO}),
-    ApplicationState.OPENING_AUDIO: frozenset({ApplicationState.RECORDING}),
+    ApplicationState.OPENING_AUDIO: frozenset({ApplicationState.RECORDING, ApplicationState.IDLE}),
     ApplicationState.RECORDING: frozenset({ApplicationState.STOPPING_AUDIO}),
-    ApplicationState.STOPPING_AUDIO: frozenset({ApplicationState.VALIDATING_AUDIO}),
+    ApplicationState.STOPPING_AUDIO: frozenset(
+        {ApplicationState.VALIDATING_AUDIO, ApplicationState.IDLE}
+    ),
     ApplicationState.VALIDATING_AUDIO: frozenset({ApplicationState.TRANSCRIBING}),
     ApplicationState.TRANSCRIBING: frozenset(
         {

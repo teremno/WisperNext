@@ -18,6 +18,8 @@ dependencies = [
   "httpx>=0.27,<1",
   # PortAudio binding for metadata enumeration and one shared input stream.
   "sounddevice>=0.5.2,<0.6",
+  # Direct real-time Soniox connection with TLS, cancellation and handshake headers.
+  "websockets>=15,<17",
 ]
 
 [project.optional-dependencies]
@@ -42,6 +44,8 @@ select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]
 
 [tool.ruff.lint.per-file-ignores]
 "src/wispernext/application/controller.py" = ["RUF001"]
+"src/wispernext/application/live_dictation.py" = ["RUF001"]
+"src/wispernext/soniox/stream.py" = ["RUF001"]
 "src/wispernext/application/text_fidelity.py" = ["RUF001", "RUF003"]
 "src/wispernext/application/transcription_hints.py" = ["RUF001"]
 "src/wispernext/groq/text_prompts.py" = ["RUF001"]

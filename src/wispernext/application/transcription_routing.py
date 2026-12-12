@@ -30,4 +30,6 @@ class TranscriptionRouter:
             return self._elevenlabs.transcribe(audio, model="scribe_v3", language=language)
         if provider is TranscriptionProvider.ASSEMBLYAI:
             return self._assemblyai.transcribe(audio, model="universal-2", language=language)
+        if provider is TranscriptionProvider.SONIOX_LIVE:
+            raise ValueError("Soniox live dictation requires a streaming session.")
         return self._groq.transcribe(audio, model=model, language=language)

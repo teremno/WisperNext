@@ -3,7 +3,7 @@
 [Back to README](../README.md)
 
 You need Windows 10 or 11, 64-bit Python 3.12 or 3.13, Git, an internet connection,
-and a [Groq API key](https://console.groq.com/keys). Windows 11 is the tested platform.
+and an API key for the recognition provider you plan to use. Windows 11 is the tested platform.
 WisperNext currently installs from source; a production installer is not available.
 The application is free and open source. Groq's Free Plan supports the required models
 within its [usage limits](https://console.groq.com/docs/rate-limits). A paid Groq plan
@@ -48,42 +48,13 @@ Python 3.14 and later are not supported yet.
 
 When the last line says `Successfully installed wispernext`, installation is complete.
 
-## Create a Groq API key
+## Add provider keys
 
-1. Open the official [Groq API Keys page](https://console.groq.com/keys).
-2. Create a Groq account or sign in.
-3. Click **Create API Key**, give it any name, then copy the new key.
-4. Keep the key private. Do not send it to anyone or add it to a file in the project.
-
-## Store the API key safely in Windows
-
-Run these commands one at a time in the same PowerShell window:
-
-```powershell
-$secureKey = Read-Host "Enter your Groq API key" -AsSecureString
-```
-
-PowerShell now displays `Enter your Groq API key:`. Paste the key you copied, then press Enter.
-The characters are hidden on purpose.
-
-```powershell
-$env:WISPER_GROQ_API_KEY = [Net.NetworkCredential]::new("", $secureKey).Password
-```
-
-```powershell
-.\.venv\Scripts\python.exe .\scripts\migrate_groq_key_to_credential_manager.py
-```
-
-When PowerShell shows `"status": "stored_and_verified"`, the key is saved safely. Finally run:
-
-```powershell
-Remove-Item Env:WISPER_GROQ_API_KEY
-```
-
-The key is stored in Windows Credential Manager, not in application settings or diagnostic logs.
-
-Optional ElevenLabs recognition uses a separate key with **Speech to Text → Access**.
-See the [ElevenLabs setup guide](ELEVENLABS.md). Formatting and translation still use Groq.
+Launch WisperNext and open **Settings → API keys…**. Select Groq, AssemblyAI, ElevenLabs
+or Soniox, paste the key into **New API key** and click **Save key**. The app stores the key
+in Windows Credential Manager for the current Windows user. Previously saved keys are
+picked up automatically. For links, permissions, replacement, deletion and recovery,
+see the [Windows and provider key guide](WINDOWS_GUIDE.md).
 
 ## Available microphones
 

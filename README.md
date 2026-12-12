@@ -4,8 +4,9 @@ Free voice typing and speech-to-text for Windows, with optional translation.
 
 WisperNext is open source. It works with Groq's Free Plan for speech
 recognition, formatting, and translation, subject to [Groq's usage limits](https://console.groq.com/docs/rate-limits).
-You can also choose AssemblyAI Universal-2 or ElevenLabs Scribe for recognition while keeping formatting and
-translation on Groq. AssemblyAI and ElevenLabs have separate usage charges and keys.
+You can choose AssemblyAI Universal-2 or ElevenLabs Scribe for recognition while keeping optional
+formatting and translation on Groq. Soniox Live streams Ukrainian audio directly to Soniox and
+shows text during recording. Each provider has its own key and usage terms.
 
 Speak naturally and insert text where you're working. Keep the original language
 or translate into one of 16 supported languages. Use it for messages, emails,
@@ -30,13 +31,16 @@ These examples illustrate the two modes. Results depend on speech recognition an
    button, then speak. Press it again to stop.
 3. Paste the result, or enable automatic paste to insert it into the active field.
 
+For streaming Ukrainian dictation, see [Soniox live mode](docs/SONIOX.md).
+
 Right-click the button or use the tray icon to open Settings. The default shortcut
 is `F8`; you can change it in Settings. The microphone button also starts and stops recording.
 
 ## Features
 
 - Dictation and translation in 16 languages.
-- Switch between Groq Whisper, AssemblyAI Universal-2 and ElevenLabs Scribe in Settings; the choice is saved.
+- Choose Groq Whisper, AssemblyAI Universal-2, ElevenLabs Scribe, or Soniox Live in Settings.
+- Manage the four provider keys under **Settings → API keys** using Windows Credential Manager.
 - Optional formatting for punctuation, capitalization, and paragraphs.
 - Spoken hesitation cleanup and plain personal phrasing, with preserved meaning and emphasis.
 - A floating microphone button, a configurable global hotkey, and optional automatic paste.
@@ -59,15 +63,15 @@ do not guarantee a particular style or semantic accuracy on every recording.
 
 ## Install
 
-You need Windows 10 or 11, 64-bit Python 3.12 or 3.13, Git, and a
-[Groq API key](https://console.groq.com/keys). The Free Plan is enough to get started;
-Groq's limits apply. Windows 11 is the tested platform.
+You need Windows 10 or 11, 64-bit Python 3.12 or 3.13, Git, and an API key
+for the provider you choose. Windows 11 is the tested platform.
 A production installer is not available yet.
 
-[Follow the Windows installation guide](docs/INSTALL_WINDOWS.md).
-For ElevenLabs, see the short [key permissions and provider setup guide](docs/ELEVENLABS.md)
-(Ukrainian), including the scope and limits of our first comparison.
-For AssemblyAI, see the [EU endpoint and key setup guide](docs/ASSEMBLYAI.md).
+[Windows installation](docs/INSTALL_WINDOWS.md) ·
+[Launch, provider keys, and recovery](docs/WINDOWS_GUIDE.md)
+
+See [ElevenLabs setup and evaluation](docs/ELEVENLABS.md),
+[AssemblyAI EU configuration](docs/ASSEMBLYAI.md), and [Soniox live mode](docs/SONIOX.md).
 
 ## Data and privacy
 

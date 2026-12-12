@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from threading import RLock
 from uuid import uuid4
 
-from wispernext.audio.backend import AudioBackend, InputStream
+from wispernext.audio.backend import AudioBackend, FrameCallback, InputStream
 from wispernext.audio.devices import InputDevice
 from wispernext.audio.signal import CapturedAudio
 
@@ -38,7 +38,11 @@ class AudioSessionService:
         self._accepting = False
 
     def start(
-        self, device: InputDevice, *, max_duration_seconds: int | None = None
+        self,
+        device: InputDevice,
+        *,
+        max_duration_seconds: int | None = None,
+        frame_sink: FrameCallback | None = None,
     ) -> CaptureStart:
         with self._lock:
             if self._stream is not None or self._closing:
@@ -59,7 +63,7 @@ class AudioSessionService:
                     runtime_index=device.runtime_index,
                     sample_rate=device.default_sample_rate,
                     callback=lambda data, frames, status: self._accept_frame(
-                        capture_id, data, frames, status
+                        capture_id, data, frames, status, frame_sink
                     ),
                 )
                 self._stream = stream
@@ -106,10 +110,19 @@ class AudioSessionService:
             raise AudioSessionError("Could not stop the microphone cleanly.") from error
         return captured
 
-    def _accept_frame(self, capture_id: str, data: bytes, frames: int, status: str | None) -> bool:
+    def _accept_frame(
+        self,
+        capture_id: str,
+        data: bytes,
+        frames: int,
+        status: str | None,
+        frame_sink: FrameCallback | None,
+    ) -> bool:
         with self._lock:
             if not self._accepting or capture_id != self._capture_id:
                 return False
+            if frame_sink is not None:
+                return frame_sink(data, frames, status)
             if status:
                 self._statuses.append(status)
             values = array("f")
